@@ -470,8 +470,8 @@ bool MainWindow::shouldSkipEntry(const QString &path) const
 {
     if (indexing_)
         return true; // the scan will cover it
-    if (path == indexPath_ || path == indexPath_ + QLatin1Char("-wal")
-        || path == indexPath_ + QLatin1Char("-shm"))
+    if (path == indexPath_ || path == indexPath_ + QLatin1String("-wal")
+        || path == indexPath_ + QLatin1String("-shm"))
         return true;
     for (const QString &ex : Indexer::alwaysExcluded()) {
         if (path == ex || path.startsWith(ex + QLatin1Char('/')))
