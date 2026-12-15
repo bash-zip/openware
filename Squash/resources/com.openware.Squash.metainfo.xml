@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>com.openware.Squash</id>
+  <name>OpenWare Squash</name>
+  <summary>Archive creation and extraction utility</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <description>
+    <p>A simple archive manager for creating and extracting compressed
+    archives, powered by libarchive.</p>
+    <ul>
+      <li>Create zip, 7z, tar, tar.gz, tar.bz2, tar.xz, tar.zst, tar.lzma, tar.lzo</li>
+      <li>Extract those plus rar, tar.lz, tar.br, tar.sz and tar.Z (extract-only formats)</li>
+      <li>Adjustable compression level</li>
+      <li>Unsafe archive paths (absolute or containing "..") are skipped on extraction</li>
+    </ul>
+    <p>Fully offline; no telemetry. MIT licensed.</p>
+  </description>
+  <launchable type="desktop-id">com.openware.Squash.desktop</launchable>
+  <url type="homepage">https://github.com/bash-zip/openware</url>
+  <developer_name>OpenWare</developer_name>
+  <releases>
+    <release version="1.0.0" date="2026-12-15">
+      <description><p>Initial release.</p></description>
+    </release>
+  </releases>
+  <content_rating type="oars-1.1"/>
+</component>

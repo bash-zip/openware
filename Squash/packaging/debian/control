@@ -1,0 +1,17 @@
+Source: openware-squash
+Section: utils
+Priority: optional
+Maintainer: OpenWare <bash-zip@users.noreply.github.com>
+Build-Depends: debhelper-compat (= 13), cmake, ninja-build, qt6-base-dev, libarchive-dev, pkg-config
+Standards-Version: 4.6.2
+Homepage: https://github.com/bash-zip/openware
+
+Package: openware-squash
+Architecture: any
+Depends: ${shlibs:Depends}, ${misc:Depends}
+Description: Archive creation and extraction utility
+ OpenWare Squash creates zip, 7z, tar and compressed-tar archives and
+ extracts those plus rar, lzip, brotli, snappy and compress formats
+ via libarchive.
+ .
+ Works fully offline.

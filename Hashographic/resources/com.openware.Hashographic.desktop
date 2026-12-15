@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=OpenWare Hashographic
+GenericName=File Hasher
+Comment=Hash and verify files with MD5, SHA-1/256/512, BLAKE2 and BLAKE3
+Exec=OpenWareHashographic
+Icon=com.openware.Hashographic
+Categories=Utility;System;X-KDE-Utilities-File;
+Keywords=hash;checksum;md5;sha256;blake;verify;
+Terminal=false
+StartupNotify=true
+MimeType=application/x-md5sums;

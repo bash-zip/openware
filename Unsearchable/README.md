@@ -7,7 +7,7 @@ even with hundreds of thousands of files.
 
 Part of [OpenWare](https://github.com/bash-zip/openware). MIT licensed.
 
-> Screenshots: *to be added — see `screenshots/` (search box with instant results list and status bar).*
+![OpenWare Unsearchable — search box with instant results list and status bar](screenshots/mainwindow.png)
 
 ## Features
 

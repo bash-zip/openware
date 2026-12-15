@@ -1,0 +1,28 @@
+# Maintainer: OpenWare <https://github.com/bash-zip/openware>
+pkgname=openware-squash
+pkgver=1.0.0
+pkgrel=1
+pkgdesc="Archive creation and extraction utility (zip, 7z, tar.*)"
+arch=('x86_64' 'aarch64')
+url="https://github.com/bash-zip/openware"
+license=('MIT')
+depends=('libarchive' 'qt6-base' 'hicolor-icon-theme')
+makedepends=('cmake' 'ninja' 'qt6-base' 'pkgconf')
+source=("${pkgname}-${pkgver}::https://github.com/bash-zip/openware/archive/refs/tags/v${pkgver}.tar.gz")
+sha256sums=('SKIP')
+
+build() {
+  cmake -S "${pkgname}/Squash" -B "build-${pkgname}" -G Ninja \
+    -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr
+  cmake --build "build-${pkgname}"
+}
+
+check() {
+  ctest --test-dir "build-${pkgname}" --output-on-failure
+}
+
+package() {
+  DESTDIR="${pkgdir}" cmake --install "build-${pkgname}"
+  install -Dm644 "${pkgname}/Squash/LICENSE" \
+    "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
+}

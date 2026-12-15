@@ -1,0 +1,5 @@
+<RCC>
+    <qresource prefix="/icons">
+        <file alias="com.openware.Squash.svg">../icons/com.openware.Squash.svg</file>
+    </qresource>
+</RCC>

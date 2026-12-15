@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <rect x="4" y="4" width="120" height="120" rx="26" fill="#111111"/>
+  <!-- fingerprint-style hash lines -->
+  <g fill="none" stroke="#ffffff" stroke-width="6" stroke-linecap="round">
+    <path d="M 40 88 V 52 a 24 24 0 0 1 48 0 v 36"/>
+    <path d="M 54 88 V 56 a 10 10 0 0 1 20 0 v 32"/>
+    <line x1="40" y1="88" x2="88" y2="88"/>
+  </g>
+</svg>

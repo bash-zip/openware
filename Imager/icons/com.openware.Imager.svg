@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <rect x="4" y="4" width="120" height="120" rx="26" fill="#1b5e20"/>
+  <!-- USB stick writing to disk -->
+  <g fill="none" stroke="#ffffff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="34" y="26" width="34" height="20" rx="4"/>
+    <rect x="42" y="12" width="18" height="14" rx="2"/>
+    <path d="M 78 64 h 20 m 0 0 l -8 -8 m 8 8 l -8 8"/>
+    <rect x="26" y="52" width="40" height="52" rx="6"/>
+    <circle cx="46" cy="88" r="6"/>
+  </g>
+</svg>

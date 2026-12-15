@@ -1,0 +1,17 @@
+Source: openware-imager
+Section: utils
+Priority: optional
+Maintainer: OpenWare <bash-zip@users.noreply.github.com>
+Build-Depends: debhelper-compat (= 13), cmake, ninja-build, qt6-base-dev, zlib1g-dev, liblzma-dev, libzstd-dev, pkg-config
+Standards-Version: 4.6.2
+Homepage: https://github.com/bash-zip/openware
+
+Package: openware-imager
+Architecture: any
+Depends: ${shlibs:Depends}, ${misc:Depends}
+Description: Write disk images to USB drives and SD cards
+ OpenWare Imager writes .img/.iso/.bin/.raw images (plus gz/xz/zstd
+ compressed ones) to removable drives, with SHA-256 verification,
+ system-disk warnings and optional pkexec elevation.
+ .
+ Works fully offline.

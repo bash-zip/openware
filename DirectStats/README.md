@@ -7,7 +7,7 @@ statistics.
 
 Part of [OpenWare](https://github.com/bash-zip/openware). MIT licensed.
 
-> Screenshots: *to be added — see `screenshots/` (directory tree, interactive treemap and extension panel).*
+![OpenWare DirectStats — directory tree, interactive treemap and extension panel](screenshots/mainwindow.png)
 
 ## Features
 

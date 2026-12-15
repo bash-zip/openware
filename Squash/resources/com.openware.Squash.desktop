@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=OpenWare Squash
+GenericName=Archive Manager
+Comment=Create and extract zip, 7z, tar.gz, tar.xz, tar.zst and more
+Exec=OpenWareSquash
+Icon=com.openware.Squash
+Categories=Utility;Archiving;Compression;
+Keywords=archive;zip;7z;tar;gzip;xz;zstd;extract;compress;
+Terminal=false
+StartupNotify=true
+MimeType=application/zip;application/x-7z-compressed;application/x-tar;application/gzip;application/x-xz;application/zstd;application/vnd.rar;

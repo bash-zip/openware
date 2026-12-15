@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=OpenWare Imager
+GenericName=USB Image Writer
+Comment=Write disk images (.img, .iso, compressed .gz/.xz/.zst) to USB drives and SD cards
+Exec=OpenWareImager
+Icon=com.openware.Imager
+Categories=Utility;System;X-KDE-SystemTools;
+Keywords=image;writer;usb;iso;img;flash;etcher;sd;
+Terminal=false
+StartupNotify=true

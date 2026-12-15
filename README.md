@@ -15,9 +15,26 @@ All OpenWare software is released under the [MIT License](LICENSE).
 | **OpenWare DirectStats** | WinDirStat | Visual disk usage analyser with treemap | [DirectStats/README.md](DirectStats/README.md) |
 | **OpenWare Unsearchable** | Everything Search | Extremely fast file search with instant indexing | [Unsearchable/README.md](Unsearchable/README.md) |
 | **OpenWare AutoClicker** | OP Auto Clicker | Automatic mouse clicking with configurable interval and position | [AutoClicker/README.md](AutoClicker/README.md) |
+| **OpenWare Hashographic** | dedicated hashers | File hashing & verification (MD5, SHA-1/256/512, BLAKE2b, BLAKE3) | [Hashographic/README.md](Hashographic/README.md) |
+| **OpenWare Squash** | archive managers | Create & extract zip, 7z, tar, tar.gz/xz/zst and more (libarchive) | [Squash/README.md](Squash/README.md) |
+| **OpenWare Imager** | Etcher | Write disk images (incl. .gz/.xz/.zst) to USB/SD with SHA-256 verification | [Imager/README.md](Imager/README.md) |
 
 Each application is independently usable, has its own build system and can be
 packaged on its own.
+Each application is independently usable, has its own build system and can be
+packaged on its own.
+
+## Screenshots
+
+| | | |
+|---|---|---|
+| **Macro** | **DirectStats** | **Unsearchable** |
+| ![](Macro/screenshots/mainwindow.png) | ![](DirectStats/screenshots/mainwindow.png) | ![](Unsearchable/screenshots/mainwindow.png) |
+| **AutoClicker** | **Hashographic** | **Squash** |
+| ![](AutoClicker/screenshots/mainwindow.png) | ![](Hashographic/screenshots/mainwindow.png) | ![](Squash/screenshots/mainwindow.png) |
+| **Imager** | | |
+| ![](Imager/screenshots/mainwindow.png) | | |
+
 
 ## Platform support
 
@@ -37,23 +54,24 @@ Each application builds independently with CMake:
 
 ```bash
 # Required build dependencies (Arch):
-sudo pacman -S --needed base-devel cmake qt6-base qt6-tools libx11 libxtst
+sudo pacman -S --needed base-devel cmake qt6-base qt6-tools libx11 libxtst libarchive libblake3 zstd xz zlib
 # Ubuntu/Debian:
-sudo apt install build-essential cmake qt6-base-dev qt6-base-dev-tools libx11-dev libxtst-dev
+sudo apt install build-essential cmake qt6-base-dev qt6-base-dev-tools libx11-dev libxtst-dev libarchive-dev libblake3-dev libzstd-dev liblzma-dev zlib1g-dev
 
 git clone https://github.com/bash-zip/openware.git
 cd openware
 
-for app in Macro DirectStats Unsearchable AutoClicker; do
+for app in Macro DirectStats Unsearchable AutoClicker Hashographic Squash Imager; do
   cmake -S $app -B $app/build -DCMAKE_BUILD_TYPE=Release
   cmake --build $app/build -j"$(nproc)"
 done
 ```
 
-Binaries land in `Macro/build/src/`, `DirectStats/build/src/`,
-`Unsearchable/build/src/` and `AutoClicker/build/src/`. See each application's
-README for installation, packaging (PKGBUILD / Flatpak / Debian / AppImage)
-and usage instructions.
+Binaries land in `<App>/build/src/` (DirectStats: `<App>/build/`). Optional
+dependencies enable optional features: without `libblake3` Hashographic
+disables BLAKE3, without `libzstd` Imager disables `.zst` images — both
+reported at configure time. See each application's README for installation,
+packaging (PKGBUILD / Flatpak / Debian / AppImage) and usage instructions.
 
 ## Repository structure
 
@@ -64,7 +82,10 @@ openware/
 ├── Macro/                          # OpenWare Macro (TinyTask-style recorder)
 ├── DirectStats/                    # OpenWare DirectStats (WinDirStat-style analyser)
 ├── Unsearchable/                   # OpenWare Unsearchable (Everything-style search)
-└── AutoClicker/                    # OpenWare AutoClicker (automatic mouse clicking)
+├── AutoClicker/                    # OpenWare AutoClicker (automatic mouse clicking)
+├── Hashographic/                   # OpenWare Hashographic (file hashing & verification)
+├── Squash/                         # OpenWare Squash (archive create/extract)
+└── Imager/                         # OpenWare Imager (USB/SD image writer)
 ```
 
 Each application directory contains: `README.md`, `LICENSE`, `CMakeLists.txt`,
@@ -72,13 +93,16 @@ Each application directory contains: `README.md`, `LICENSE`, `CMakeLists.txt`,
 
 ## Roadmap
 
-- **v1.0 (current)** — Macro, DirectStats, Unsearchable functional with unit
+- **v1.0** — Macro, DirectStats, Unsearchable functional with unit
   tests, PKGBUILD + Flatpak manifests, Debian packaging metadata, AppImage
   scripts.
-- **v1.1 (current)** — OpenWare AutoClicker joins the family.
-- **v1.2** — Wayland remote-desktop portal based macro/autoclicker input
+- **v1.1** — OpenWare AutoClicker joins the family.
+- **v1.2 (current)** — OpenWare **Hashographic** (file hashing & verification),
+  **Squash** (archive manager) and **Imager** (USB/SD image writer) join the
+  family.
+- **v1.3** — Wayland remote-desktop portal based macro/autoclicker input
   (where the desktop environment supports it); DirectStats: per-treemap
-  colour scheme settings.
+  colour scheme settings; Squash: password-protected archives.
 - **Ongoing** — distro packaging (AUR, Flathub, Debian/Ubuntu PPAs).
 
 ## Contributing

@@ -6,7 +6,7 @@ global hotkey.
 
 Part of [OpenWare](https://github.com/bash-zip/openware). MIT licensed.
 
-![OpenWare AutoClicker screenshot placeholder: compact settings form with interval, button, position and start button](screenshots/placeholder.png)
+![OpenWare AutoClicker — interval, mouse button, click type, position and hotkey settings](screenshots/mainwindow.png)
 
 ## Features
 

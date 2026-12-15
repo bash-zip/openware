@@ -22,14 +22,34 @@ int main(int argc, char *argv[])
     parser.addPositionalArgument(QStringLiteral("directory"),
                                  QStringLiteral("Directory to analyse on start."),
                                  QStringLiteral("[directory]"));
-    parser.process(app);
+
+    // Hidden helper for generating documentation screenshots:
+    //   OpenWareDirectStats --screenshot out.png [directory]
+    QString shotPath;
+    QStringList arguments = app.arguments();
+    for (int i = 0; i + 1 < arguments.size(); ++i) {
+        if (arguments.at(i) == QStringLiteral("--screenshot")) {
+            shotPath = arguments.at(i + 1);
+            arguments.removeAt(i);
+            arguments.removeAt(i);
+            break;
+        }
+    }
+    parser.parse(arguments);
+    const QStringList args = parser.positionalArguments();
 
     ow::MainWindow window;
     window.show();
-    const QStringList args = parser.positionalArguments();
     if (!args.isEmpty())
         QTimer::singleShot(0, &window, [&window, args]() {
             window.openPath(args.first());
         });
+    if (!shotPath.isEmpty()) {
+        QTimer::singleShot(5000, &app, [&app, &window, shotPath]() {
+            window.grab().save(shotPath);
+            app.quit();
+        });
+        return app.exec();
+    }
     return app.exec();
 }

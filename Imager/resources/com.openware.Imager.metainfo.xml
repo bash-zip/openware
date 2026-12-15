@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>com.openware.Imager</id>
+  <name>OpenWare Imager</name>
+  <summary>Write disk images to USB drives and SD cards</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <description>
+    <p>A focused utility for writing disk images to removable drives,
+    inspired by Etcher, built on raw POSIX device access.</p>
+    <ul>
+      <li>Writes .img, .iso, .bin, .raw files</li>
+      <li>Transparently decompresses .gz, .xz and .zst images while writing</li>
+      <li>SHA-256 hash of the image, plus optional verify-after-write</li>
+      <li>Only whole disks are listed; loop/zram/ram devices are hidden</li>
+      <li>Removable drives listed first; system disks loudly warned</li>
+      <li>Explicit confirmation before any device is touched</li>
+    </ul>
+    <p>Fully offline; no telemetry. MIT licensed.</p>
+  </description>
+  <launchable type="desktop-id">com.openware.Imager.desktop</launchable>
+  <url type="homepage">https://github.com/bash-zip/openware</url>
+  <developer_name>OpenWare</developer_name>
+  <releases>
+    <release version="1.0.0" date="2026-12-15">
+      <description><p>Initial release.</p></description>
+    </release>
+  </releases>
+  <content_rating type="oars-1.1"/>
+</component>

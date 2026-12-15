@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>com.openware.Hashographic</id>
+  <name>OpenWare Hashographic</name>
+  <summary>File hashing and verification utility</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <description>
+    <p>A dedicated file hashing and verification utility.</p>
+    <ul>
+      <li>MD5, SHA-1, SHA-256, SHA-512, BLAKE2b and BLAKE3</li>
+      <li>Drag-and-drop file hashing with live progress</li>
+      <li>Compare two files for identity</li>
+      <li>Verify downloaded files against pasted checksums (sha256sum-style lines accepted)</li>
+      <li>Batch hash entire directories recursively</li>
+      <li>One-click hash copying</li>
+    </ul>
+    <p>Fully offline; no telemetry. Built on Qt's cryptographic hashing plus
+    the reference BLAKE3 library when available.</p>
+  </description>
+  <launchable type="desktop-id">com.openware.Hashographic.desktop</launchable>
+  <url type="homepage">https://github.com/bash-zip/openware</url>
+  <developer_name>OpenWare</developer_name>
+  <releases>
+    <release version="1.0.0" date="2026-12-15">
+      <description><p>Initial release.</p></description>
+    </release>
+  </releases>
+  <content_rating type="oars-1.1"/>
+</component>

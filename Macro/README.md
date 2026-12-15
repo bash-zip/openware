@@ -6,7 +6,7 @@ scripting required.
 
 Part of [OpenWare](https://github.com/bash-zip/openware). MIT licensed.
 
-> Screenshots: *to be added — see `screenshots/` (compact toolbar with Open, Save, Rec, Play and Actions buttons plus a status line).*
+![OpenWare Macro — toolbar with Open, Save, Rec, Play and Actions plus the status line](screenshots/mainwindow.png)
 
 ## Features
 

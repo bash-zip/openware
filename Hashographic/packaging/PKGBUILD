@@ -1,0 +1,29 @@
+# Maintainer: OpenWare <https://github.com/bash-zip/openware>
+pkgname=openware-hashographic
+pkgver=1.0.0
+pkgrel=1
+pkgdesc="File hashing and verification utility (MD5, SHA, BLAKE2, BLAKE3)"
+arch=('x86_64' 'aarch64')
+url="https://github.com/bash-zip/openware"
+license=('MIT')
+depends=('qt6-base' 'hicolor-icon-theme')
+makedepends=('cmake' 'ninja' 'qt6-base' 'qt6-tools' 'libblake3')
+optdepends=('libblake3: BLAKE3 algorithm support')
+source=("${pkgname}-${pkgver}::https://github.com/bash-zip/openware/archive/refs/tags/v${pkgver}.tar.gz")
+sha256sums=('SKIP')
+
+build() {
+  cmake -S "${pkgname}/Hashographic" -B "build-${pkgname}" -G Ninja \
+    -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr
+  cmake --build "build-${pkgname}"
+}
+
+check() {
+  ctest --test-dir "build-${pkgname}" --output-on-failure
+}
+
+package() {
+  DESTDIR="${pkgdir}" cmake --install "build-${pkgname}"
+  install -Dm644 "${pkgname}/Hashographic/LICENSE" \
+    "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
+}

@@ -1,0 +1,17 @@
+Source: openware-hashographic
+Section: utils
+Priority: optional
+Maintainer: OpenWare <bash-zip@users.noreply.github.com>
+Build-Depends: debhelper-compat (= 13), cmake, ninja-build, qt6-base-dev, qt6-base-dev-tools, libblake3-dev
+Standards-Version: 4.6.2
+Homepage: https://github.com/bash-zip/openware
+
+Package: openware-hashographic
+Architecture: any
+Depends: ${shlibs:Depends}, ${misc:Depends}
+Description: File hashing and verification utility
+ OpenWare Hashographic hashes files with MD5, SHA-1, SHA-256, SHA-512,
+ BLAKE2b and BLAKE3, compares files, verifies downloads against pasted
+ checksums and batch-hashes directories.
+ .
+ Works fully offline.

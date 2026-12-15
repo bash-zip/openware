@@ -1,0 +1,5 @@
+<RCC>
+    <qresource prefix="/icons">
+        <file alias="com.openware.Hashographic.svg">../icons/com.openware.Hashographic.svg</file>
+    </qresource>
+</RCC>
