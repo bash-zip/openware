@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=OpenWare Unsearchable
+GenericName=File Search
+Comment=Find files almost instantly by name, size, date and more
+Exec=OpenWareUnsearchable
+Icon=com.openware.Unsearchable
+Categories=Utility;System;Core;X-KDE-Utilities-File;
+Keywords=search;find;files;index;instant;
+Terminal=false
+StartupNotify=true

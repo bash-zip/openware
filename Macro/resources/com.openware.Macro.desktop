@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=OpenWare Macro
+GenericName=Macro Recorder
+Comment=Record and replay mouse and keyboard actions
+Exec=OpenWareMacro
+Icon=com.openware.Macro
+Categories=Utility;Accessibility;X-KDE-Utilities;
+Keywords=macro;recorder;automation;input;
+Terminal=false
+StartupNotify=true

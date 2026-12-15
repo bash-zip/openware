@@ -1,0 +1,17 @@
+Source: openware-directstats
+Section: utils
+Priority: optional
+Maintainer: OpenWare <bash-zip@users.noreply.github.com>
+Build-Depends: debhelper-compat (= 13), cmake, ninja-build, qt6-base-dev, qt6-base-dev-tools
+Standards-Version: 4.6.2
+Homepage: https://github.com/bash-zip/openware
+
+Package: openware-directstats
+Architecture: any
+Depends: ${shlibs:Depends}, ${misc:Depends}
+Description: Visual disk usage analyser with treemap
+ OpenWare DirectStats scans directories and displays storage usage through a
+ directory tree, an interactive treemap and per-extension statistics.
+ Inspired by WinDirStat.
+ .
+ The application is read-only: it never deletes or modifies files.

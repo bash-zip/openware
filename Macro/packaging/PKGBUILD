@@ -1,0 +1,29 @@
+# Maintainer: OpenWare <https://github.com/bash-zip/openware>
+pkgname=openware-macro
+pkgver=1.0.0
+pkgrel=1
+pkgdesc="Lightweight mouse and keyboard macro recorder for Linux (TinyTask-inspired)"
+arch=('x86_64' 'aarch64')
+url="https://github.com/bash-zip/openware"
+license=('MIT')
+depends=('qt6-base' 'libx11' 'libxtst' 'hicolor-icon-theme')
+makedepends=('cmake' 'ninja' 'qt6-base' 'qt6-tools')
+source=("${pkgname}-${pkgver}::https://github.com/bash-zip/openware/archive/refs/tags/v${pkgver}.tar.gz")
+sha256sums=('SKIP')
+
+build() {
+  cmake -S "${pkgname}/Macro" -B "build-${pkgname}" -G Ninja \
+    -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_INSTALL_PREFIX=/usr
+  cmake --build "build-${pkgname}"
+}
+
+check() {
+  ctest --test-dir "build-${pkgname}" --output-on-failure
+}
+
+package() {
+  DESTDIR="${pkgdir}" cmake --install "build-${pkgname}"
+  install -Dm644 "${pkgname}/Macro/LICENSE" \
+    "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
+}

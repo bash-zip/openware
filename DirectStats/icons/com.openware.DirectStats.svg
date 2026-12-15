@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <rect x="4" y="4" width="120" height="120" rx="26" fill="#111111"/>
+  <!-- treemap blocks -->
+  <rect x="22" y="24" width="46" height="46" rx="3" fill="#ffffff"/>
+  <rect x="72" y="24" width="34" height="46" rx="3" fill="#bbbbbb"/>
+  <rect x="22" y="74" width="26" height="30" rx="3" fill="#bbbbbb"/>
+  <rect x="52" y="74" width="54" height="30" rx="3" fill="#ffffff" opacity="0.85"/>
+</svg>

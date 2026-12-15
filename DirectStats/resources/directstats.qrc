@@ -1,0 +1,6 @@
+<RCC>
+    <qresource prefix="/icons">
+        <file alias="com.openware.DirectStats.svg">../icons/com.openware.DirectStats.svg</file>
+        <file>scan.svg</file>
+    </qresource>
+</RCC>

@@ -1,0 +1,25 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        app: [Macro, DirectStats, Unsearchable]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build qt6-base-dev qt6-base-dev-tools libx11-dev libxtst-dev
+      - name: Configure (${{ matrix.app }})
+        run: cmake -S ${{ matrix.app }} -B ${{ matrix.app }}/build -G Ninja -DCMAKE_BUILD_TYPE=Release
+      - name: Build
+        run: cmake --build ${{ matrix.app }}/build
+      - name: Unit tests
+        run: ctest --test-dir ${{ matrix.app }}/build --output-on-failure

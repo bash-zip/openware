@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=OpenWare DirectStats
+GenericName=Disk Usage Analyser
+Comment=Understand what is consuming your storage space with a treemap view
+Exec=OpenWareDirectStats %F
+Icon=com.openware.DirectStats
+Categories=Utility;System;FileManager;X-KDE-SystemTools;
+Keywords=disk;usage;space;analyser;treemap;du;storage;
+Terminal=false
+StartupNotify=true
+MimeType=inode/directory;

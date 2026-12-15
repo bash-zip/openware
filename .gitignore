@@ -1,0 +1,44 @@
+# Build directories
+build*/
+cmake-build-*/
+out/
+*.user
+
+# Compiled objects
+*.o
+*.obj
+*.so
+*.a
+*.dylib
+*.dll
+*.exe
+
+# CMake
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
+install_manifest.txt
+compile_commands.json
+
+# Qt
+*.pro.user
+*.qrc.depends
+moc_*.cpp
+qrc_*.cpp
+ui_*.h
+
+# Test binaries
+tests/*_test
+
+# Packaging artifacts
+*.deb
+*.pkg.tar.zst
+*.appimage
+*.flatpak
+.flatpak-builder/
+
+# Editors
+.vscode/
+.idea/
+*.swp
+*~

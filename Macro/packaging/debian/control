@@ -1,0 +1,18 @@
+Source: openware-macro
+Section: utils
+Priority: optional
+Maintainer: OpenWare <bash-zip@users.noreply.github.com>
+Build-Depends: debhelper-compat (= 13), cmake, ninja-build, qt6-base-dev, qt6-base-dev-tools, libx11-dev, libxtst-dev
+Standards-Version: 4.6.2
+Homepage: https://github.com/bash-zip/openware
+
+Package: openware-macro
+Architecture: any
+Depends: ${shlibs:Depends}, ${misc:Depends}
+Description: Lightweight mouse and keyboard macro recorder for Linux
+ OpenWare Macro records mouse and keyboard actions on X11 and replays
+ them with configurable speed and loop count. Inspired by TinyTask.
+ .
+ Recordings are stored locally as JSON files and never leave the machine.
+ Note: global input recording requires X11 (or XWayland); it is not
+ possible on native Wayland due to its security model.

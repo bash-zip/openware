@@ -1,0 +1,11 @@
+<RCC>
+    <qresource prefix="/icons">
+        <file alias="com.openware.Macro.svg">../icons/com.openware.Macro.svg</file>
+        <file>list.svg</file>
+        <file>open.svg</file>
+        <file>play.svg</file>
+        <file>record.svg</file>
+        <file>save.svg</file>
+        <file>stop.svg</file>
+    </qresource>
+</RCC>

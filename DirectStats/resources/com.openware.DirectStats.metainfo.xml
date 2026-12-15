@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>com.openware.DirectStats</id>
+  <name>OpenWare DirectStats</name>
+  <summary>Visual disk usage analyser with treemap</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <description>
+    <p>OpenWare DirectStats shows what is consuming your storage. It scans a
+    directory (or a whole drive), presents the hierarchy in a tree view and an
+    interactive treemap, and summarises storage by file extension.</p>
+    <ul>
+      <li>Squarified treemap: bigger files get proportionally bigger blocks</li>
+      <li>Colour-coded file types with per-extension statistics</li>
+      <li>Search within scan results and filter the treemap by type</li>
+      <li>Open files or containing folders; view properties</li>
+      <li>Progress display, cancellable scans, graceful handling of unreadable directories</li>
+      <li>Never scans virtual filesystems (proc, sys, dev, run) by default and never crosses filesystem boundaries unless asked</li>
+    </ul>
+    <p>DirectStats is read-only: it never deletes or modifies anything.
+    Works offline; no telemetry.</p>
+  </description>
+  <launchable type="desktop-id">com.openware.DirectStats.desktop</launchable>
+  <url type="homepage">https://github.com/bash-zip/openware</url>
+  <developer_name>OpenWare</developer_name>
+  <releases>
+    <release version="1.0.0" date="2026-12-15">
+      <description><p>Initial release.</p></description>
+    </release>
+  </releases>
+  <content_rating type="oars-1.1"/>
+</component>

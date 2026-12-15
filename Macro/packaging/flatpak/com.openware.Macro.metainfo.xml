@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>com.openware.Macro</id>
+  <name>OpenWare Macro</name>
+  <summary>Lightweight mouse and keyboard macro recorder</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <description>
+    <p>OpenWare Macro records your mouse and keyboard actions on X11 and replays
+    them with adjustable speed and loop count. Inspired by TinyTask, it stays out
+    of your way with a compact toolbar and global hotkeys.</p>
+    <ul>
+      <li>Record mouse movement, clicks and keyboard input with accurate timing</li>
+      <li>Replay with speed scaling from 0.1x to 100x</li>
+      <li>Play once, N times, or continuously</li>
+      <li>Save and load macros as local JSON files</li>
+      <li>Edit and remove individual recorded actions</li>
+    </ul>
+    <p>Recordings never leave your machine and are never transmitted. Global
+    input recording requires X11 (or XWayland); Wayland's security model does
+    not allow input capture, and OpenWare Macro will tell you so rather than
+    pretend otherwise.</p>
+  </description>
+  <launchable type="desktop-id">com.openware.Macro.desktop</launchable>
+  <url type="homepage">https://github.com/bash-zip/openware</url>
+  <developer_name>OpenWare</developer_name>
+  <releases>
+    <release version="1.0.0" date="2026-12-15">
+      <description><p>Initial release.</p></description>
+    </release>
+  </releases>
+  <content_rating type="oars-1.1"/>
+</component>

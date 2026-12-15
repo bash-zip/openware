@@ -1,0 +1,31 @@
+{
+    "app-id": "com.openware.Unsearchable",
+    "runtime": "org.kde.Platform",
+    "runtime-version": "6.7",
+    "sdk": "org.kde.Sdk",
+    "command": "OpenWareUnsearchable",
+    "finish-args": [
+        "--share=ipc",
+        "--socket=x11",
+        "--socket=wayland",
+        "--device=dri",
+        "--filesystem=home",
+        "--talk-name=org.freedesktop.Notifications"
+    ],
+    "modules": [
+        {
+            "name": "OpenWareUnsearchable",
+            "buildsystem": "cmake-ninja",
+            "config-opts": ["-DCMAKE_BUILD_TYPE=Release"],
+            "sources": [
+                {
+                    "type": "git",
+                    "url": "https://github.com/bash-zip/openware.git",
+                    "tag": "v1.0.0",
+                    "dest": "openware"
+                }
+            ],
+            "subdir": "openware/Unsearchable"
+        }
+    ]
+}

@@ -1,0 +1,17 @@
+Source: openware-unsearchable
+Section: utils
+Priority: optional
+Maintainer: OpenWare <bash-zip@users.noreply.github.com>
+Build-Depends: debhelper-compat (= 13), cmake, ninja-build, qt6-base-dev, qt6-base-dev-tools
+Standards-Version: 4.6.2
+Homepage: https://github.com/bash-zip/openware
+
+Package: openware-unsearchable
+Architecture: any
+Depends: ${shlibs:Depends}, ${misc:Depends}
+Description: Extremely fast file search with instant results
+ OpenWare Unsearchable indexes file names and metadata into a local SQLite
+ database, keeps it live with inotify, and returns search results instantly
+ while you type. Inspired by Everything Search.
+ .
+ Works fully offline; indexes names and metadata only, never file contents.

@@ -1,0 +1,5 @@
+<RCC>
+    <qresource prefix="/icons">
+        <file alias="com.openware.Unsearchable.svg">../icons/com.openware.Unsearchable.svg</file>
+    </qresource>
+</RCC>
