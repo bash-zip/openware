@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>com.openware.AutoClicker</id>
+  <name>OpenWare AutoClicker</name>
+  <summary>Automatic mouse clicking with configurable interval and position</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <description>
+    <p>OpenWare AutoClicker clicks the mouse for you: pick the interval, the
+    button, single or double click, follow the mouse or a fixed point, and
+    start it with a click or a global hotkey.</p>
+    <ul>
+      <li>Interval from 1 ms to 1 hour with a live rate hint</li>
+      <li>Left, middle or right button; single or double click</li>
+      <li>Follow the mouse or click a fixed point (3-2-1 pick)</li>
+      <li>Finite or infinite repeats, live click counter</li>
+      <li>Global toggle hotkey (default F6, X11 only)</li>
+    </ul>
+    <p>Click injection uses the X11 X TEST extension. Wayland's security model
+    does not allow clicking into other native Wayland windows — the app tells
+    you so rather than bypassing desktop security. No network, no telemetry;
+    settings stay on your machine.</p>
+  </description>
+  <launchable type="desktop-id">com.openware.AutoClicker.desktop</launchable>
+  <url type="homepage">https://github.com/bash-zip/openware</url>
+  <developer_name>OpenWare</developer_name>
+  <releases>
+    <release version="1.0.0" date="2026-12-15">
+      <description><p>Initial release.</p></description>
+    </release>
+  </releases>
+  <content_rating type="oars-1.1"/>
+</component>

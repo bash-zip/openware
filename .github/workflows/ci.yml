@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        app: [Macro, DirectStats, Unsearchable]
+        app: [Macro, DirectStats, Unsearchable, AutoClicker]
     steps:
       - uses: actions/checkout@v4
       - name: Install dependencies

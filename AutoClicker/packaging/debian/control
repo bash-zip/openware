@@ -1,0 +1,18 @@
+Source: openware-autoclicker
+Section: utils
+Priority: optional
+Maintainer: OpenWare <bash-zip@users.noreply.github.com>
+Build-Depends: debhelper-compat (= 13), cmake, ninja-build, qt6-base-dev, qt6-base-dev-tools, libx11-dev, libxtst-dev
+Standards-Version: 4.6.2
+Homepage: https://github.com/bash-zip/openware
+
+Package: openware-autoclicker
+Architecture: any
+Depends: ${shlibs:Depends}, ${misc:Depends}
+Description: Automatic mouse clicking with configurable interval and position
+ OpenWare AutoClicker clicks the mouse automatically: choose interval,
+ button, single/double click, follow the mouse or a fixed point, finite or
+ infinite repeats, with a global toggle hotkey.
+ .
+ Click injection requires X11 (or XWayland); it is not possible into native
+ Wayland windows due to Wayland's security model.

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <rect x="4" y="4" width="120" height="120" rx="26" fill="#111111"/>
+  <!-- cursor arrow -->
+  <path d="M 44 26 L 44 82 L 58 68 L 68 92 L 79 87 L 69 64 L 88 62 Z" fill="#ffffff"/>
+  <!-- click ripples -->
+  <circle cx="90" cy="34" r="9" fill="none" stroke="#ffffff" stroke-width="5"/>
+  <line x1="90" y1="18" x2="90" y2="24" stroke="#ffffff" stroke-width="4" stroke-linecap="round"/>
+  <line x1="106" y1="34" x2="100" y2="34" stroke="#ffffff" stroke-width="4" stroke-linecap="round"/>
+</svg>

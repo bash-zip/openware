@@ -14,6 +14,7 @@ All OpenWare software is released under the [MIT License](LICENSE).
 | **OpenWare Macro** | TinyTask | Mouse and keyboard macro recorder and player | [Macro/README.md](Macro/README.md) |
 | **OpenWare DirectStats** | WinDirStat | Visual disk usage analyser with treemap | [DirectStats/README.md](DirectStats/README.md) |
 | **OpenWare Unsearchable** | Everything Search | Extremely fast file search with instant indexing | [Unsearchable/README.md](Unsearchable/README.md) |
+| **OpenWare AutoClicker** | OP Auto Clicker | Automatic mouse clicking with configurable interval and position | [AutoClicker/README.md](AutoClicker/README.md) |
 
 Each application is independently usable, has its own build system and can be
 packaged on its own.
@@ -43,15 +44,16 @@ sudo apt install build-essential cmake qt6-base-dev qt6-base-dev-tools libx11-de
 git clone https://github.com/bash-zip/openware.git
 cd openware
 
-for app in Macro DirectStats Unsearchable; do
+for app in Macro DirectStats Unsearchable AutoClicker; do
   cmake -S $app -B $app/build -DCMAKE_BUILD_TYPE=Release
   cmake --build $app/build -j"$(nproc)"
 done
 ```
 
-Binaries land in `Macro/build/src/`, `DirectStats/build/src/` and
-`Unsearchable/build/src/`. See each application's README for installation,
-packaging (PKGBUILD / Flatpak / Debian / AppImage) and usage instructions.
+Binaries land in `Macro/build/src/`, `DirectStats/build/src/`,
+`Unsearchable/build/src/` and `AutoClicker/build/src/`. See each application's
+README for installation, packaging (PKGBUILD / Flatpak / Debian / AppImage)
+and usage instructions.
 
 ## Repository structure
 
@@ -61,7 +63,8 @@ openware/
 ├── .github/workflows/ci.yml        # CI: builds + unit tests on Ubuntu
 ├── Macro/                          # OpenWare Macro (TinyTask-style recorder)
 ├── DirectStats/                    # OpenWare DirectStats (WinDirStat-style analyser)
-└── Unsearchable/                   # OpenWare Unsearchable (Everything-style search)
+├── Unsearchable/                   # OpenWare Unsearchable (Everything-style search)
+└── AutoClicker/                    # OpenWare AutoClicker (automatic mouse clicking)
 ```
 
 Each application directory contains: `README.md`, `LICENSE`, `CMakeLists.txt`,
@@ -69,12 +72,13 @@ Each application directory contains: `README.md`, `LICENSE`, `CMakeLists.txt`,
 
 ## Roadmap
 
-- **v1.0 (this release)** — all three applications functional, unit tests,
-  PKGBUILD + Flatpak manifests, Debian packaging metadata, AppImage scripts.
-- **v1.1** — Wayland remote-desktop portal based macro input (where the desktop
-  environment supports it); DirectStats: per-treemap colour scheme settings.
-- **v1.2** — Unsearchable: content previews, saved searches; DirectStats: duplicate
-  file finder.
+- **v1.0 (current)** — Macro, DirectStats, Unsearchable functional with unit
+  tests, PKGBUILD + Flatpak manifests, Debian packaging metadata, AppImage
+  scripts.
+- **v1.1 (current)** — OpenWare AutoClicker joins the family.
+- **v1.2** — Wayland remote-desktop portal based macro/autoclicker input
+  (where the desktop environment supports it); DirectStats: per-treemap
+  colour scheme settings.
 - **Ongoing** — distro packaging (AUR, Flathub, Debian/Ubuntu PPAs).
 
 ## Contributing

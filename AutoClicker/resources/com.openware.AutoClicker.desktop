@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=OpenWare AutoClicker
+GenericName=Auto Clicker
+Comment=Automatically click the mouse at a chosen interval and position
+Exec=OpenWareAutoClicker
+Icon=com.openware.AutoClicker
+Categories=Utility;Accessibility;X-KDE-Utilities;
+Keywords=autoclicker;click;clicker;automation;mouse;
+Terminal=false
+StartupNotify=true

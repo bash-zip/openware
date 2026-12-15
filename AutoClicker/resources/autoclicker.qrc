@@ -1,0 +1,5 @@
+<RCC>
+    <qresource prefix="/icons">
+        <file alias="com.openware.AutoClicker.svg">../icons/com.openware.AutoClicker.svg</file>
+    </qresource>
+</RCC>
