@@ -42,3 +42,6 @@ tests/*_test
 .idea/
 *.swp
 *~
+*.AppImage
+packaging/build-appimage/
+packaging/AppDir/

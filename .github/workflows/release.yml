@@ -1,0 +1,75 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+jobs:
+  appimage:
+    # Build on the oldest LTS we support so the AppImages run on most
+    # distributions (glibc compatibility).
+    runs-on: ubuntu-22.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - app: Macro
+            deps: libx11-dev libxtst-dev
+          - app: DirectStats
+            deps: ""
+          - app: Unsearchable
+            deps: ""
+          - app: AutoClicker
+            deps: libx11-dev libxtst-dev
+          - app: Hashographic
+            deps: ""            # libblake3 is not in 22.04: BLAKE3 disabled in this build
+          - app: Squash
+            deps: libarchive-dev
+          - app: Imager
+            deps: zlib1g-dev liblzma-dev libzstd-dev
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build qt6-base-dev qt6-base-dev-tools \
+            patchelf file ${{ matrix.deps }}
+      - name: Build and test (${{ matrix.app }})
+        run: |
+          cmake -S ${{ matrix.app }} -B ${{ matrix.app }}/build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release
+          cmake --build ${{ matrix.app }}/build
+          ctest --test-dir ${{ matrix.app }}/build --output-on-failure
+      - name: Download linuxdeployqt (Qt 6 capable)
+        run: |
+          wget -q https://github.com/probonopd/linuxdeployqt/releases/download/continuous/linuxdeployqt-continuous-x86_64.AppImage
+          chmod +x linuxdeployqt-continuous-x86_64.AppImage
+          ./linuxdeployqt-continuous-x86_64.AppImage --appimage-extract > /dev/null
+          echo "LINUXDEPLOYQT=$PWD/squashfs-root/AppRun" >> $GITHUB_ENV
+      - name: Build AppImage (${{ matrix.app }})
+        run: |
+          ${{ matrix.app }}/packaging/build-appimage.sh "$LINUXDEPLOYQT"
+          mkdir -p dist
+          mv ${{ matrix.app }}/*-x86_64.AppImage dist/
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.app }}-AppImage
+          path: dist/*.AppImage
+
+  publish:
+    # Attach all AppImages to the GitHub Release for the pushed tag.
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: appimage
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Attach to release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*.AppImage
+          generate_release_notes: true

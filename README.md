@@ -7,6 +7,22 @@ and with no accounts, telemetry or artificial restrictions.
 
 All OpenWare software is released under the [MIT License](LICENSE).
 
+## Install (one line, no root needed)
+
+Installs the latest released versions of **all seven apps** as
+self-contained AppImages into `~/.local/bin`, with menu entries — no root,
+no daemon, no repository setup, and re-running it updates everything:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/bash-zip/openware/main/install.sh | bash
+```
+
+Install only specific apps (`bash install.sh Macro Imager`), uninstall
+(`bash install.sh --uninstall`), or download the AppImages directly from the
+[Releases page](https://github.com/bash-zip/openware/releases) — they run
+anywhere with a double-click. Prefer native packages? Flatpak, AUR and PPA
+options are described in each app's README and in the roadmap below.
+
 ## Applications
 
 | Application | Inspired by | Purpose | Documentation |
