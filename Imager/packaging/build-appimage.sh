@@ -29,6 +29,8 @@ cp "${HERE}/../resources/com.openware.Imager.desktop" "${APPDIR}/"
 cp "${HERE}/../icons/com.openware.Imager.svg" "${APPDIR}/usr/share/icons/hicolor/scalable/apps/"
 cp "${HERE}/../icons/com.openware.Imager.svg" "${APPDIR}/"
 
+# appimagetool writes the AppImage into the CWD.
+cd "${HERE}"
 "${LINUXDEPLOYQT}" "${APPDIR}/usr/bin/OpenWareImager" \
     -appimage -qmake="$(command -v qmake6)" -unsupported-allow-new-glibc
 

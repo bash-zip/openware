@@ -25,6 +25,8 @@ cp "${HERE}/../resources/com.openware.AutoClicker.desktop" "${APPDIR}/"
 cp "${HERE}/../icons/com.openware.AutoClicker.svg" "${APPDIR}/usr/share/icons/hicolor/scalable/apps/"
 cp "${HERE}/../icons/com.openware.AutoClicker.svg" "${APPDIR}/"
 
+# appimagetool writes the AppImage into the CWD.
+cd "${HERE}"
 "${LINUXDEPLOYQT}" "${APPDIR}/usr/bin/OpenWareAutoClicker" \
     -appimage -qmake="$(command -v qmake6)" -unsupported-allow-new-glibc
 

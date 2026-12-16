@@ -24,6 +24,8 @@ cp "${HERE}/../resources/com.openware.DirectStats.desktop" "${APPDIR}/"
 cp "${HERE}/../icons/com.openware.DirectStats.svg" "${APPDIR}/usr/share/icons/hicolor/scalable/apps/"
 cp "${HERE}/../icons/com.openware.DirectStats.svg" "${APPDIR}/"
 
+# appimagetool writes the AppImage into the CWD.
+cd "${HERE}"
 "${LINUXDEPLOYQT}" "${APPDIR}/usr/bin/OpenWareDirectStats" \
     -appimage -qmake="$(command -v qmake6)" -unsupported-allow-new-glibc
 

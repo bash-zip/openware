@@ -29,6 +29,8 @@ cp "${HERE}/../resources/com.openware.Macro.desktop" "${APPDIR}/"
 cp "${HERE}/../icons/com.openware.Macro.svg" "${APPDIR}/usr/share/icons/hicolor/scalable/apps/"
 cp "${HERE}/../icons/com.openware.Macro.svg" "${APPDIR}/"
 
+# appimagetool writes the AppImage into the CWD.
+cd "${HERE}"
 "${LINUXDEPLOYQT}" "${APPDIR}/usr/bin/OpenWareMacro" \
     -appimage -qmake="$(command -v qmake6)" -unsupported-allow-new-glibc
 
