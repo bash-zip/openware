@@ -22,4 +22,4 @@ jobs:
       - name: Build
         run: cmake --build ${{ matrix.app }}/build
       - name: Unit tests
-        run: ctest --test-dir ${{ matrix.app }}/build --output-on-failure
+        run: QT_QPA_PLATFORM=offscreen ctest --test-dir ${{ matrix.app }}/build --output-on-failure

@@ -40,7 +40,7 @@ jobs:
           cmake -S ${{ matrix.app }} -B ${{ matrix.app }}/build -G Ninja \
             -DCMAKE_BUILD_TYPE=Release
           cmake --build ${{ matrix.app }}/build
-          ctest --test-dir ${{ matrix.app }}/build --output-on-failure
+          QT_QPA_PLATFORM=offscreen ctest --test-dir ${{ matrix.app }}/build --output-on-failure
       - name: Download linuxdeployqt (Qt 6 capable)
         run: |
           wget -q https://github.com/probonopd/linuxdeployqt/releases/download/continuous/linuxdeployqt-continuous-x86_64.AppImage

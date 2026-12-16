@@ -6,6 +6,7 @@
 #include "settingsdialog.h"
 
 #include <QClipboard>
+#include <QDialogButtonBox>
 #include <QDesktopServices>
 #include <QFileDialog>
 #include <QFileInfo>

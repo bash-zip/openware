@@ -13,6 +13,7 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QMessageBox>
+#include <QCoreApplication>
 #include <QProcess>
 #include <QProgressBar>
 #include <QStatusBar>

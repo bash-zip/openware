@@ -6,6 +6,7 @@
 
 #include <QCheckBox>
 #include <QClipboard>
+#include <QGuiApplication>
 #include <QMimeData>
 #include <QStatusBar>
 #include <QColor>
