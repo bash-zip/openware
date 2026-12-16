@@ -51,7 +51,7 @@ jobs:
         run: |
           ${{ matrix.app }}/packaging/build-appimage.sh "$LINUXDEPLOYQT"
           mkdir -p dist
-          mv ${{ matrix.app }}/*-x86_64.AppImage dist/
+          mv ${{ matrix.app }}/packaging/*-x86_64.AppImage dist/
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
