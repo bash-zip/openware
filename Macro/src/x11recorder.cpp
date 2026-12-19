@@ -87,6 +87,11 @@ bool X11Recorder::start(const EventCallback &onEvent, QString *error)
         running_.store(false);
         return false;
     }
+    // Both ranges must be set: device_events selects which core events the
+    // server records, delivered_events which ones are delivered to us.
+    // Setting only delivered_events records nothing on many X servers.
+    range->device_events.first = 2;    // KeyPress
+    range->device_events.last = 6;     // MotionNotify
     range->delivered_events.first = 2; // KeyPress
     range->delivered_events.last = 6;  // MotionNotify
     XRecordClientSpec client = XRecordAllClients;
@@ -98,6 +103,10 @@ bool X11Recorder::start(const EventCallback &onEvent, QString *error)
         running_.store(false);
         return false;
     }
+    // Make sure the server has actually created the context before another
+    // connection tries to enable it, otherwise XRecordEnableContext fails
+    // with XRecordBadContext (create is not a round trip on its own).
+    XSync(dpy, False);
     c->controlDpy = dpy;
 
     // Preload keymap for keycode -> keysym translation (separate connection so
@@ -130,6 +139,9 @@ void X11Recorder::run(QString *errorOut)
         running_.store(false);
         return;
     }
+    // An X error on this connection (e.g. a raced context teardown) must not
+    // abort the whole process; swallow errors while the recorder lives.
+    XSetErrorHandler([](Display *, XErrorEvent *) -> int { return 0; });
     c->enableDpy = enableDpy;
     // Blocks, dispatching callbacks, until the context is disabled.
     XRecordEnableContext(enableDpy, c->context, &recordTrampoline,

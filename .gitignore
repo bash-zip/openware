@@ -45,3 +45,6 @@ tests/*_test
 *.AppImage
 packaging/build-appimage/
 packaging/AppDir/
+
+# linuxdeployqt extraction leftovers
+packaging/squashfs-root/

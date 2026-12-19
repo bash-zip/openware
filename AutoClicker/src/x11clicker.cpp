@@ -62,6 +62,13 @@ void X11Clicker::doClick(void *displayPtr)
         if (!XQueryPointer(dpy, DefaultRootWindow(dpy), &root, &child,
                            &rx, &ry, &wx, &wy, &mask))
             return; // pointer not on this screen
+        // Safety: never click inside our own window, otherwise the clicker
+        // presses its own Start/Stop button and can never be stopped.
+        {
+            std::lock_guard<std::mutex> lock(ownRectMutex_);
+            if (ownRect_.isValid() && ownRect_.contains(rx, ry))
+                return;
+        }
     } else {
         // Fixed point: move the pointer there first; XTest buttons land at
         // the current pointer position.

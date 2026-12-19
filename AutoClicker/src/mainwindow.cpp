@@ -17,7 +17,9 @@
 #include <QStatusBar>
 #include <QPushButton>
 #include <QRadioButton>
+#include <QShortcut>
 #include <QSpinBox>
+#include <QSystemTrayIcon>
 #include <QThread>
 #include <QVBoxLayout>
 
@@ -160,6 +162,30 @@ void MainWindow::buildUi()
     applyHotkey();
 #endif
     updatePlan();
+
+    // Tray icon: a always-reachable Start/Stop, independent of window focus.
+    if (QSystemTrayIcon::isSystemTrayAvailable()) {
+        tray_ = new QSystemTrayIcon(loadIcon(QStringLiteral("com.openware.AutoClicker.svg")), this);
+        tray_->setToolTip(tr("OpenWare AutoClicker"));
+        auto *menu = new QMenu(this);
+        auto *toggle = menu->addAction(tr("Start/Stop (F6)"));
+        connect(toggle, &QAction::triggered, this, &MainWindow::toggleClicking);
+        tray_->setContextMenu(menu);
+        connect(tray_, &QSystemTrayIcon::activated, this,
+                [this](QSystemTrayIcon::ActivationReason reason) {
+                    if (reason == QSystemTrayIcon::Trigger)
+                        toggleClicking();
+                });
+        tray_->show();
+    }
+
+    // Escape always stops clicking when the window has focus.
+    auto *escape = new QShortcut(Qt::Key_Escape, this);
+    escape->setContext(Qt::WindowShortcut);
+    connect(escape, &QShortcut::activated, this, [this]() {
+        if (clicking_)
+            toggleClicking();
+    });
 }
 
 QString MainWindow::humanInterval() const
@@ -226,6 +252,9 @@ void MainWindow::toggleClicking()
     if (clicking_ || clicker_.isRunning()) {
         clicker_.stop();
         clicking_ = false;
+        setWindowFlag(Qt::WindowStaysOnTopHint, false);
+        show();
+        toggleButton_->setStyleSheet(QString());
         updateStatus();
         return;
     }
@@ -237,7 +266,13 @@ void MainWindow::toggleClicking()
     }
     clicking_ = true;
     clicksAtStart_ = 0;
-    toggleButton_->setText(tr("Stop Clicking (%1)").arg(hotkeyName_));
+    updateOwnWindowRect();
+    // Keep the Stop button reachable above other windows while clicking.
+    setWindowFlag(Qt::WindowStaysOnTopHint, true);
+    show(); // changing window flags hides the window
+    toggleButton_->setText(tr("STOP Clicking (%1)").arg(hotkeyName_));
+    toggleButton_->setStyleSheet(
+        QStringLiteral("QPushButton { background: #b00020; color: white; font-weight: bold; }"));
 #else
     QMessageBox::warning(this, tr("OpenWare AutoClicker"),
                          tr("This build has no X11 support, so autoclicking is unavailable."));
@@ -245,10 +280,28 @@ void MainWindow::toggleClicking()
     updateStatus();
 }
 
+void MainWindow::updateOwnWindowRect()
+{
+    clicker_.setOwnWindowRect(frameGeometry());
+}
+
+void MainWindow::moveEvent(QMoveEvent *)
+{
+    if (clicking_)
+        updateOwnWindowRect();
+}
+
+void MainWindow::resizeEvent(QResizeEvent *)
+{
+    if (clicking_)
+        updateOwnWindowRect();
+}
+
 void MainWindow::updateStatus()
 {
 #ifdef OW_HAVE_X11
     if (clicking_ || clicker_.isRunning()) {
+        updateOwnWindowRect();
         const long sent = clicker_.clicksSent();
         const long total = repeatCount_->value();
         statusLabel_->setText(total > 0
@@ -290,9 +343,13 @@ void MainWindow::configureHotkey()
 void MainWindow::applyHotkey()
 {
     hotkey_.stop();
+    hotkeyError_.clear();
     QString error;
     if (!hotkey_.setKey(hotkeyName_, &error)) {
-        statusBar()->showMessage(error, 10000);
+        hotkeyError_ = tr("Global hotkey %1 is unavailable: %2. "
+                          "Use the window or tray button to start/stop.")
+                           .arg(hotkeyName_, error);
+        statusBar()->showMessage(hotkeyError_);
         return;
     }
     hotkey_.onPress = [this]() {

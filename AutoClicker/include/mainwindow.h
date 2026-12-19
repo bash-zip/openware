@@ -18,6 +18,7 @@ class QPushButton;
 class QSpinBox;
 class QComboBox;
 class QRadioButton;
+class QSystemTrayIcon;
 
 namespace ow {
 
@@ -29,6 +30,8 @@ public:
 
 protected:
     void closeEvent(QCloseEvent *event) override;
+    void moveEvent(QMoveEvent *event) override;
+    void resizeEvent(QResizeEvent *event) override;
 
 private slots:
     void toggleClicking();
@@ -56,6 +59,9 @@ private:
     QLabel *positionLabel_ = nullptr;
     QLabel *statusLabel_ = nullptr;
     QPushButton *toggleButton_ = nullptr;
+    QSystemTrayIcon *tray_ = nullptr;
+    QString hotkeyError_;
+    void updateOwnWindowRect();
 
     long clicksAtStart_ = 0;
     QString hotkeyName_ = QStringLiteral("F6");
