@@ -281,7 +281,7 @@ namespace {
 
 bool hashAndWrite(DecompressStream &src, int devFd, const QString &devNode,
                   QCryptographicHash *hash, WriteProgressFn onProgress, CancelFlag *cancel,
-                  QString *error)
+                  QString *error, qint64 *bytesWritten)
 {
     constexpr qint64 kChunk = 1024 * 1024;
     QByteArray chunk(int(kChunk), Qt::Uninitialized);
@@ -324,6 +324,8 @@ bool hashAndWrite(DecompressStream &src, int devFd, const QString &devNode,
                                 .arg(devNode, QString::fromLocal8Bit(strerror(errno)));
         return false;
     }
+    if (bytesWritten)
+        *bytesWritten = done;
     if (onProgress)
         onProgress(done, total, 1);
     return true;
@@ -350,7 +352,8 @@ bool writeImage(const QString &sourcePath, const QString &devNode, bool verify,
     }
 
     QCryptographicHash hash(QCryptographicHash::Sha256);
-    const bool ok = hashAndWrite(src, devFd, devNode, &hash, onProgress, cancel, error);
+    qint64 written = 0;
+    const bool ok = hashAndWrite(src, devFd, devNode, &hash, onProgress, cancel, error, &written);
     ::close(devFd);
     if (!ok)
         return false;
@@ -367,29 +370,35 @@ bool writeImage(const QString &sourcePath, const QString &devNode, bool verify,
         constexpr qint64 kChunk = 1024 * 1024;
         QByteArray chunk(int(kChunk), Qt::Uninitialized);
         qint64 done = 0;
-        const qint64 writtenTotal = src.uncompressedTotal() >= 0 ? src.uncompressedTotal() : -1;
-        for (;;) {
+        // Only hash the bytes we actually wrote: the device is usually larger
+        // than the image and its trailing content is not part of the image.
+        while (done < written) {
             if (cancel && cancel->load()) {
-                *error = QStringLiteral("cancelled");
+                if (error) *error = QStringLiteral("cancelled");
                 return false;
             }
-            const qint64 n = dev.read(chunk.data(), kChunk);
+            const qint64 want = qMin(kChunk, written - done);
+            const qint64 n = dev.read(chunk.data(), want);
             if (n < 0) {
-                *error = QStringLiteral("Verification read failed: %1").arg(dev.errorString());
+                if (error) *error = QStringLiteral("Verification read failed: %1").arg(dev.errorString());
                 return false;
             }
-            if (n == 0)
-                break;
+            if (n == 0) {
+                if (error)
+                    *error = QStringLiteral("Verification read failed: the device ended after %1 of %2 bytes.")
+                                 .arg(done).arg(written);
+                return false;
+            }
             vhash.addData(chunk.constData(), size_t(n));
             done += n;
             if (onProgress)
-                onProgress(done, writtenTotal, 2);
+                onProgress(done, written, 2);
         }
         dev.close();
         if (result)
             result->deviceSha256 = QString::fromLatin1(vhash.result().toHex());
         if (result && result->deviceSha256 != result->sourceSha256) {
-            *error = QStringLiteral("Verification FAILED: the device content does not match the image.");
+            if (error) *error = QStringLiteral("Verification FAILED: the device content does not match the image.");
             return false;
         }
     }

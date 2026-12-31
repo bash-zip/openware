@@ -63,9 +63,12 @@ private:
     QLabel *verifyLabel_ = nullptr;
 
     QStringList expectedChecksums_; // from Verify dialog
+    QList<HashAlgo> currentAlgos_;  // algorithms used for the current results table
     std::atomic<bool> cancel_{false};
     HashWorker *worker_ = nullptr;
+    QThread *thread_ = nullptr;
     bool hashing_ = false;
+    bool closingPending_ = false;
 };
 
 } // namespace ow

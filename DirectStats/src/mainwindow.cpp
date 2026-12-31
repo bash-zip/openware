@@ -171,6 +171,10 @@ void MainWindow::openPath(const QString &path)
 
 void MainWindow::chooseAndScan()
 {
+    if (scanner_.isRunning()) {
+        statusBar()->showMessage(tr("A scan is already running."), 3000);
+        return;
+    }
     QString dir = pathEdit_->text().trimmed();
     if (dir.isEmpty() || !QFileInfo::exists(dir)) {
         dir = QFileDialog::getExistingDirectory(this, tr("Choose Directory to Analyse"),
@@ -193,7 +197,7 @@ void MainWindow::chooseAndScan()
 
     searchEdit_->clear();
     filterExtension_.clear();
-    treemap_->setFilterExtension(QString());
+    treemap_->clearFilterExtension();
 
     // Delete previous tree.
     TreeNode *old = root_;
@@ -209,7 +213,12 @@ void MainWindow::chooseAndScan()
     scanButton_->setEnabled(false);
     statusLabel_->setText(tr("Scanning %1\u2026").arg(dir));
 
-    scanner_.start(options);
+    if (!scanner_.start(options)) {
+        progress_->setVisible(false);
+        cancelButton_->setEnabled(false);
+        scanButton_->setEnabled(true);
+        statusLabel_->setText(tr("Scan failed to start"));
+    }
 }
 
 void MainWindow::cancelScan()
@@ -276,6 +285,7 @@ void MainWindow::populateTree()
             item->setText(0, n->name + (n->isMountPoint ? tr("  [mount point]") : QString()));
             item->setText(1, n->isDir ? formatSize(n->size) : formatSize(n->size));
             item->setText(2, n->isDir ? QString::number(n->fileCount) : QString());
+            item->setData(1, Qt::UserRole + 1, QVariant::fromValue<qulonglong>(n->size));
             item->setData(0, Qt::UserRole, QVariant::fromValue<void *>(const_cast<TreeNode *>(n)));
             item->setIcon(0, style()->standardIcon(n->isDir ? QStyle::SP_DirIcon
                                                             : QStyle::SP_FileIcon));
@@ -287,15 +297,18 @@ void MainWindow::populateTree()
             else
                 tree_->addTopLevelItem(item);
 
-            if (n->isDir && n->children.size() <= kMaxChildren) {
-                for (const TreeNode *c : n->children)
-                    addNode(c, item);
-            } else if (n->isDir && n->children.size() > kMaxChildren) {
-                auto *more = new QTreeWidgetItem();
-                more->setText(0, tr("\u2026 %1 more entries (see treemap or search)")
-                                     .arg(n->children.size() - kMaxChildren));
-                more->setDisabled(true);
-                item->addChild(more);
+            if (n->isDir) {
+                const int total = n->children.size();
+                const int shown = qMin(total, kMaxChildren);
+                for (int i = 0; i < shown; ++i)
+                    addNode(n->children.at(i), item);
+                if (total > kMaxChildren) {
+                    auto *more = new QTreeWidgetItem();
+                    more->setText(0, tr("\u2026 %1 more entries (see treemap or search)")
+                                             .arg(total - kMaxChildren));
+                    more->setDisabled(true);
+                    item->addChild(more);
+                }
             }
             // Sort children by size, largest first, for the initial view.
             if (item->childCount() > 1) {
@@ -304,14 +317,13 @@ void MainWindow::populateTree()
                     kids.append(item->takeChild(0));
                 std::stable_sort(kids.begin(), kids.end(),
                                  [](QTreeWidgetItem *a, QTreeWidgetItem *b) {
-                                     return a->text(1) > b->text(1);
+                                     return a->data(1, Qt::UserRole + 1).toULongLong()
+                                         > b->data(1, Qt::UserRole + 1).toULongLong();
                                  });
                 item->addChildren(kids);
             }
         };
 
-    // Sort by formatted size strings is approximate; acceptable for the tree
-    // view (the extension panel and treemap are exact).
     addNode(root_, nullptr);
     tree_->setSortingEnabled(false);
 }
@@ -540,14 +552,17 @@ void MainWindow::searchChanged(const QString &text)
         : tr("%1 matches").arg(hits.size()));
 }
 
-void MainWindow::applyExtensionFilter(const QString &extension)
+void MainWindow::applyExtensionFilter(const QString &extension, bool active)
 {
-    filterExtension_ = extension;
-    treemap_->setFilterExtension(extension);
-    if (!extension.isEmpty()) {
+    filterExtension_ = active ? extension : QString();
+    if (active) {
+        treemap_->setFilterExtension(extension);
         statusBar()->showMessage(tr("Treemap filter: %1 (click the panel again to clear)")
                                      .arg(extension.isEmpty() ? tr("(no extension)") : extension),
                                  8000);
+    } else {
+        treemap_->clearFilterExtension();
+        statusBar()->showMessage(tr("Treemap filter cleared"), 3000);
     }
 }
 

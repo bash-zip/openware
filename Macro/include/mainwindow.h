@@ -35,6 +35,7 @@ protected:
 private slots:
     void toggleRecording();
     void togglePlayback();
+    void togglePlayPause();
     void openMacro();
     void saveMacro();
     void showActionList();

@@ -55,6 +55,8 @@ bool X11Clicker::start(const ClickPlan &plan, QString *error)
 void X11Clicker::doClick(void *displayPtr)
 {
     auto *dpy = static_cast<Display *>(displayPtr);
+    int px = plan_.fixedX;
+    int py = plan_.fixedY;
     if (plan_.location == ClickLocation::FollowMouse) {
         Window root, child;
         int rx, ry, wx, wy;
@@ -62,14 +64,17 @@ void X11Clicker::doClick(void *displayPtr)
         if (!XQueryPointer(dpy, DefaultRootWindow(dpy), &root, &child,
                            &rx, &ry, &wx, &wy, &mask))
             return; // pointer not on this screen
-        // Safety: never click inside our own window, otherwise the clicker
-        // presses its own Start/Stop button and can never be stopped.
-        {
-            std::lock_guard<std::mutex> lock(ownRectMutex_);
-            if (ownRect_.isValid() && ownRect_.contains(rx, ry))
-                return;
-        }
-    } else {
+        px = rx;
+        py = ry;
+    }
+    // Safety: never click inside our own window, otherwise the clicker
+    // presses its own Start/Stop button and can never be stopped.
+    {
+        std::lock_guard<std::mutex> lock(ownRectMutex_);
+        if (ownRect_.isValid() && ownRect_.contains(px, py))
+            return;
+    }
+    if (plan_.location == ClickLocation::FixedPoint) {
         // Fixed point: move the pointer there first; XTest buttons land at
         // the current pointer position.
         XTestFakeMotionEvent(dpy, -1, plan_.fixedX, plan_.fixedY, CurrentTime);

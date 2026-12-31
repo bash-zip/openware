@@ -310,6 +310,9 @@ void MainWindow::updateStatus()
         if (clicking_ && !clicker_.isRunning()) {
             // Natural completion (finite repeats).
             clicking_ = false;
+            setWindowFlag(Qt::WindowStaysOnTopHint, false);
+            show();
+            toggleButton_->setStyleSheet(QString());
             toggleButton_->setText(tr("Start Clicking (%1)").arg(hotkeyName_));
             statusLabel_->setText(tr("Finished: %1 clicks").arg(sent));
         }

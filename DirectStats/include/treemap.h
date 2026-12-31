@@ -24,6 +24,8 @@ public:
 
     void setRoot(const TreeNode *root);
     void setFilterExtension(const QString &extension); // dim non-matching leaves
+    void clearFilterExtension();
+    bool hasFilter() const { return filterActive_; }
     QString filterExtension() const { return filterExtension_; }
 
     const TreeNode *nodeAt(const QPointF &pos) const;
@@ -49,6 +51,7 @@ private:
     QHash<const TreeNode *, QRectF> dirRects_;
     const TreeNode *selected_ = nullptr;
     QString filterExtension_;
+    bool filterActive_ = false;
 };
 
 } // namespace ow

@@ -46,6 +46,7 @@ private slots:
     void contextMenu(const QPoint &pos);
     void onFileCreated(const QString &path, bool isDir);
     void onFileDeleted(const QString &path, bool wasDir);
+    void onFileModified(const QString &path);
     void onFileMoved(const QString &from, const QString &to, bool isDir);
     bool shouldSkipEntry(const QString &path) const;
 
@@ -56,6 +57,7 @@ private:
     void hookWatcher();
     void updateStatus();
     void applyWatcherToIndex();
+    void indexDirectoryTree(const QString &rootPath);
 
     QString indexPath_;
     std::vector<IndexEntry> index_;

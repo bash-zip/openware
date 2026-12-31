@@ -3,6 +3,7 @@
 #include "extensionpanel.h"
 
 #include <QHeaderView>
+#include <QItemSelectionModel>
 
 namespace ow {
 
@@ -47,13 +48,23 @@ ExtensionPanel::ExtensionPanel(QWidget *parent)
         if (row < 0) {
             hasSelection_ = false;
             selectedExtension_.clear();
-            emit extensionSelected(QString());
+            lastClickedRow_ = -1;
+            emit extensionSelected(QString(), false);
             return;
         }
         auto *item = this->item(row, 0);
         selectedExtension_ = item ? item->data(Qt::UserRole).toString() : QString();
         hasSelection_ = true;
-        emit extensionSelected(selectedExtension_);
+        emit extensionSelected(selectedExtension_, true);
+    });
+    connect(this, &QTableWidget::cellClicked, this, [this](int row, int) {
+        if (row == lastClickedRow_ && hasSelection_) {
+            // Clicking the active extension again clears the filter.
+            lastClickedRow_ = -1;
+            selectionModel()->clear();
+            return;
+        }
+        lastClickedRow_ = row;
     });
 }
 
@@ -110,6 +121,7 @@ void ExtensionPanel::populate(const TreeNode *root)
     sortByColumn(2, Qt::DescendingOrder);
     selectedExtension_.clear();
     hasSelection_ = false;
+    lastClickedRow_ = -1;
 }
 
 } // namespace ow

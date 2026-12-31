@@ -11,6 +11,7 @@ class QComboBox;
 class QLabel;
 class QProgressBar;
 class QPushButton;
+class QThread;
 
 namespace ow {
 
@@ -43,6 +44,7 @@ private:
     void setBusy(bool busy);
     void updateControls();
     void startWriteInternal();
+    QString selectedDeviceNode() const;
 
     QString sourcePath_;
     QString autoDevice_; // non-empty: elevated relaunch, device fixed
@@ -63,6 +65,8 @@ private:
     QLabel *hashLabel_ = nullptr;
 
     WriteWorker *worker_ = nullptr;
+    QThread *thread_ = nullptr;
+    bool closingPending_ = false;
 };
 
 } // namespace ow

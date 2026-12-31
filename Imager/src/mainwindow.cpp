@@ -18,6 +18,7 @@
 #include <QProgressBar>
 #include <QStatusBar>
 #include <QThread>
+#include <QTimer>
 #include <QPushButton>
 #include <QVBoxLayout>
 
@@ -68,8 +69,12 @@ MainWindow::MainWindow(const QString &autoSource, const QString &autoDevice,
 
 MainWindow::~MainWindow()
 {
-    if (worker_)
-        worker_->requestCancel();
+    if (thread_ && thread_->isRunning()) {
+        if (worker_)
+            worker_->requestCancel();
+        thread_->quit();
+        thread_->wait();
+    }
 }
 
 void MainWindow::buildUi()
@@ -176,13 +181,23 @@ void MainWindow::refreshDevices()
                                       QColor(0xb0, 0x00, 0x20), Qt::ForegroundRole);
         }
     }
+    if (!autoDevice_.isEmpty()) {
+        const int idx = deviceCombo_->findData(autoDevice_);
+        if (idx >= 0)
+            deviceCombo_->setCurrentIndex(idx);
+    }
     deviceCombo_->blockSignals(false);
     updateControls();
 }
 
+QString MainWindow::selectedDeviceNode() const
+{
+    return autoDevice_.isEmpty() ? deviceCombo_->currentData().toString() : autoDevice_;
+}
+
 void MainWindow::updateControls()
 {
-    const QString devNode = deviceCombo_->currentData().toString();
+    const QString devNode = selectedDeviceNode();
     if (!devNode.isEmpty()) {
         const QList<BlockDevice> devices = enumerateDevices();
         for (const BlockDevice &dev : devices) {
@@ -198,13 +213,15 @@ void MainWindow::updateControls()
     if (autoDevice_.isEmpty())
         writeButton_->setEnabled(!sourcePath_.isEmpty() && !devNode.isEmpty()
                                  && confirmCheck_->isChecked() && !busy_);
+    else
+        writeButton_->setEnabled(!sourcePath_.isEmpty() && !devNode.isEmpty() && !busy_);
 }
 
 void MainWindow::startWrite()
 {
     if (busy_)
         return;
-    const QString devNode = deviceCombo_->currentData().toString();
+    const QString devNode = selectedDeviceNode();
     if (sourcePath_.isEmpty() || devNode.isEmpty())
         return;
 
@@ -221,7 +238,7 @@ void MainWindow::startWrite()
 
 void MainWindow::startWriteInternal()
 {
-    const QString devNode = autoDevice_.isEmpty() ? deviceCombo_->currentData().toString() : autoDevice_;
+    const QString devNode = selectedDeviceNode();
     if (devNode.isEmpty())
         return;
 
@@ -230,14 +247,25 @@ void MainWindow::startWriteInternal()
     hashLabel_->clear();
 
     auto *thread = new QThread(this);
+    thread_ = thread;
     worker_ = new WriteWorker(sourcePath_, devNode, verifyCheck_->isChecked() || autoVerify_);
     worker_->moveToThread(thread);
     connect(thread, &QThread::started, worker_, &WriteWorker::run);
     connect(worker_, &WriteWorker::progress, this, &MainWindow::onProgress, Qt::QueuedConnection);
     connect(worker_, &WriteWorker::finished, this, &MainWindow::onFinished, Qt::QueuedConnection);
-    connect(worker_, &WriteWorker::finished, thread, &QThread::quit, Qt::QueuedConnection);
+    connect(worker_, &WriteWorker::finished, thread, &QThread::quit, Qt::DirectConnection);
     connect(thread, &QThread::finished, worker_, &QObject::deleteLater);
-    connect(thread, &QThread::finished, thread, &QObject::deleteLater);
+    connect(thread, &QThread::finished, this, [this, thread]() {
+        if (thread_ == thread) {
+            thread_ = nullptr;
+            worker_ = nullptr;
+        }
+        thread->deleteLater();
+        if (closingPending_) {
+            closingPending_ = false;
+            QTimer::singleShot(0, this, &QWidget::close);
+        }
+    });
     thread->start();
 }
 
@@ -299,7 +327,7 @@ void MainWindow::onFinished(bool ok, const QString &error, const WriteResult &re
 
 void MainWindow::relaunchAsRoot()
 {
-    const QString devNode = autoDevice_.isEmpty() ? deviceCombo_->currentData().toString() : autoDevice_;
+    const QString devNode = selectedDeviceNode();
     if (sourcePath_.isEmpty() || devNode.isEmpty())
         return;
     const QString appPath = QCoreApplication::applicationFilePath();
@@ -329,6 +357,7 @@ void MainWindow::setBusy(bool busy)
     refreshButton_->setEnabled(!busy && autoDevice_.isEmpty());
     confirmCheck_->setEnabled(!busy && autoDevice_.isEmpty());
     verifyCheck_->setEnabled(!busy && autoDevice_.isEmpty());
+    updateControls();
 }
 
 void MainWindow::populateForScreenshot()
@@ -353,8 +382,10 @@ void MainWindow::populateForScreenshot()
 
 void MainWindow::closeEvent(QCloseEvent *event)
 {
-    if (worker_) {
-        worker_->requestCancel();
+    if (busy_ && thread_ && thread_->isRunning()) {
+        closingPending_ = true;
+        if (worker_)
+            worker_->requestCancel();
         statusLabel_->setText(tr("Cancelling…"));
         // Refuse to close instantly; the worker finishes its current chunk.
         event->ignore();

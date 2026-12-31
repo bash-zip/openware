@@ -151,9 +151,13 @@ bool Database::removePath(const QString &path, QString *error)
 bool Database::removePrefix(const QString &dirPath, QString *error)
 {
     QSqlQuery q(db_);
-    q.prepare(QStringLiteral("DELETE FROM entries WHERE path = ? OR path LIKE ?"));
+    QString escaped = dirPath;
+    escaped.replace(QLatin1Char('\\'), QStringLiteral("\\\\"));
+    escaped.replace(QLatin1Char('%'), QStringLiteral("\\%"));
+    escaped.replace(QLatin1Char('_'), QStringLiteral("\\_"));
+    q.prepare(QStringLiteral("DELETE FROM entries WHERE path = ? OR path LIKE ? ESCAPE '\\'"));
     q.addBindValue(dirPath);
-    q.addBindValue(dirPath + QStringLiteral("/%"));
+    q.addBindValue(escaped + QStringLiteral("/%"));
     return execPrepared(q, QStringLiteral("remove prefix")) ? true : (error ? (*error = lastError_, false) : false);
 }
 

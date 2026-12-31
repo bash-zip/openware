@@ -50,6 +50,10 @@ public:
     static QString normalizeChecksum(QString text);
 
     static bool checksumsMatch(const QString &expected, const QString &actual);
+
+    // Whether this build can compute the given algorithm (BLAKE3 is
+    // optional and depends on libblake3 being available at build time).
+    static bool isAvailable(HashAlgo algo);
 };
 
 } // namespace ow

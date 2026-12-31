@@ -5,6 +5,7 @@
 #include "hashworker.h"
 
 #include <QCheckBox>
+#include <QCloseEvent>
 #include <QClipboard>
 #include <QGuiApplication>
 #include <QMimeData>
@@ -26,6 +27,7 @@
 #include <QPushButton>
 #include <QTableWidget>
 #include <QThread>
+#include <QTimer>
 #include <QVBoxLayout>
 
 #include <QDir>
@@ -55,10 +57,11 @@ MainWindow::MainWindow(QWidget *parent)
 
 MainWindow::~MainWindow()
 {
-    if (worker_)
-        worker_->requestCancel();
-    if (hashing_) {
-        // Threads are joined by QThread destruction guarded below.
+    if (thread_ && thread_->isRunning()) {
+        if (worker_)
+            worker_->requestCancel();
+        thread_->quit();
+        thread_->wait();
     }
 }
 
@@ -93,7 +96,11 @@ void MainWindow::buildUi()
     const QList<HashAlgo> defaults = { HashAlgo::Sha256, HashAlgo::Sha512, HashAlgo::Blake3 };
     for (const AlgoInfo &info : allAlgorithms()) {
         auto *check = new QCheckBox(QString::fromLatin1(info.name), algoBox);
-        check->setChecked(defaults.contains(info.algo));
+        const bool available = FileHasher::isAvailable(info.algo);
+        check->setChecked(available && defaults.contains(info.algo));
+        check->setEnabled(available);
+        if (!available)
+            check->setToolTip(tr("%1 is not available in this build.").arg(QString::fromLatin1(info.name)));
         algoLayout->addWidget(check);
         algoChecks_.append(check);
     }
@@ -253,6 +260,7 @@ void MainWindow::hashAll()
 
     // Start worker.
     hashing_ = true;
+    currentAlgos_ = algos;
     cancel_.store(false);
     progress_->setVisible(true);
     hashButton_->setEnabled(false);
@@ -260,15 +268,26 @@ void MainWindow::hashAll()
     verifyLabel_->clear();
 
     auto *thread = new QThread(this);
+    thread_ = thread;
     worker_ = new HashWorker(paths, algos);
     worker_->moveToThread(thread);
     connect(thread, &QThread::started, worker_, &HashWorker::run);
     connect(worker_, &HashWorker::fileDone, this, &MainWindow::onFileDone, Qt::QueuedConnection);
     connect(worker_, &HashWorker::progress, this, &MainWindow::onProgress, Qt::QueuedConnection);
     connect(worker_, &HashWorker::allDone, this, &MainWindow::onAllDone, Qt::QueuedConnection);
-    connect(worker_, &HashWorker::allDone, thread, &QThread::quit, Qt::QueuedConnection);
+    connect(worker_, &HashWorker::allDone, thread, &QThread::quit, Qt::DirectConnection);
     connect(thread, &QThread::finished, worker_, &QObject::deleteLater);
-    connect(thread, &QThread::finished, thread, &QObject::deleteLater);
+    connect(thread, &QThread::finished, this, [this, thread]() {
+        if (thread_ == thread) {
+            thread_ = nullptr;
+            worker_ = nullptr;
+        }
+        thread->deleteLater();
+        if (closingPending_) {
+            closingPending_ = false;
+            QTimer::singleShot(0, this, &QWidget::close);
+        }
+    });
     thread->start();
 }
 
@@ -288,8 +307,8 @@ void MainWindow::onFileDone(const QString &path, const QHash<HashAlgo, QString> 
     }
     if (row < 0)
         return;
-    for (int c = 1; c < results_->columnCount(); ++c) {
-        const HashAlgo algo = static_cast<HashAlgo>(c - 1);
+    for (int c = 1; c < results_->columnCount() && c - 1 < currentAlgos_.size(); ++c) {
+        const HashAlgo algo = currentAlgos_.at(c - 1);
         if (!hashes.contains(algo))
             continue;
         results_->setItem(row, c, new QTableWidgetItem(hashes.value(algo)));
@@ -336,7 +355,9 @@ void MainWindow::compareTwoFiles()
 
     QString error;
     QHash<HashAlgo, QString> ha, hb;
-    const QList<HashAlgo> algos = { HashAlgo::Sha256, HashAlgo::Sha512, HashAlgo::Blake3 };
+    QList<HashAlgo> algos = { HashAlgo::Sha256, HashAlgo::Sha512 };
+    if (FileHasher::isAvailable(HashAlgo::Blake3))
+        algos.append(HashAlgo::Blake3);
     const bool okA = FileHasher::hashFile(a, algos, &ha, {}, nullptr, &error);
     if (!okA) {
         QMessageBox::critical(this, tr("OpenWare Hashographic"), error);
@@ -369,6 +390,11 @@ void MainWindow::compareTwoFiles()
 
 void MainWindow::verifyChecksums()
 {
+    if (hashing_) {
+        QMessageBox::information(this, tr("Verify Checksums"),
+                                 tr("Wait for the current hash run to finish or cancel it first."));
+        return;
+    }
     bool ok = false;
     const QString text = QInputDialog::getMultiLineText(
         this, tr("Verify Checksums"),
@@ -440,8 +466,13 @@ void MainWindow::populateForScreenshot()
 
 void MainWindow::closeEvent(QCloseEvent *event)
 {
-    if (worker_)
+    if (hashing_ && thread_ && thread_->isRunning()) {
+        closingPending_ = true;
         worker_->requestCancel();
+        statusLabel_->setText(tr("Stopping…"));
+        event->ignore();
+        return;
+    }
     QMainWindow::closeEvent(event);
 }
 

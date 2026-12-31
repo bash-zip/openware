@@ -86,7 +86,9 @@ private:
     QLabel *statusLabel_ = nullptr;
     QPushButton *cancelButton_ = nullptr;
     ArchiveWorker *worker_ = nullptr;
+    QThread *thread_ = nullptr;
     bool busy_ = false;
+    bool closingPending_ = false;
 };
 
 } // namespace ow

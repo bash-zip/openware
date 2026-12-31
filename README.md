@@ -83,7 +83,7 @@ for app in Macro DirectStats Unsearchable AutoClicker Hashographic Squash Imager
 done
 ```
 
-Binaries land in `<App>/build/src/` (DirectStats: `<App>/build/`). Optional
+Binaries land in `<App>/build/src/`. Optional
 dependencies enable optional features: without `libblake3` Hashographic
 disables BLAKE3, without `libzstd` Imager disables `.zst` images — both
 reported at configure time. See each application's README for installation,

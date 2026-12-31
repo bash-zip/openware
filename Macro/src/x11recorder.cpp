@@ -21,10 +21,13 @@ namespace {
 void recordTrampoline(XPointer closure, XRecordInterceptData *recorded)
 {
     auto *self = reinterpret_cast<X11Recorder *>(closure);
-    if (self->isStopFlagSet())
+    if (!recorded)
         return;
-    self->handleRecordData(static_cast<const unsigned char *>(recorded->data),
-                           recorded->data_len * 4); // data_len is in 4-byte units
+    if (!self->isStopFlagSet()) {
+        self->handleRecordData(static_cast<const unsigned char *>(recorded->data),
+                               recorded->data_len * 4); // data_len is in 4-byte units
+    }
+    XRecordFreeData(recorded);
 }
 
 // X event wire-format helpers (X events are transmitted big-endian).

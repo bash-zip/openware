@@ -8,6 +8,7 @@
 #include <QClipboard>
 #include <QDialogButtonBox>
 #include <QDesktopServices>
+#include <QDir>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QGuiApplication>
@@ -19,6 +20,7 @@
 #include <QMessageBox>
 #include <QProgressBar>
 #include <QPushButton>
+#include <QSet>
 #include <QFormLayout>
 #include <QSettings>
 #include <QStandardPaths>
@@ -30,6 +32,7 @@
 #include <QVBoxLayout>
 
 #include <algorithm>
+#include <functional>
 
 namespace ow {
 
@@ -85,6 +88,7 @@ MainWindow::MainWindow(QWidget *parent)
     // Live index updates from inotify.
     connect(&watcher_, &FsWatcher::fileCreated, this, &MainWindow::onFileCreated);
     connect(&watcher_, &FsWatcher::fileDeleted, this, &MainWindow::onFileDeleted);
+    connect(&watcher_, &FsWatcher::fileModified, this, &MainWindow::onFileModified);
     connect(&watcher_, &FsWatcher::fileMoved, this, &MainWindow::onFileMoved);
     connect(&watcher_, &FsWatcher::rescanNeeded, this, [this]() {
         statusBar()->showMessage(tr("Filesystem events overflowed; re-indexing to stay accurate"), 10000);
@@ -375,8 +379,6 @@ void MainWindow::showProperties()
     if (info.exists()) {
         add(tr("Size on disk now:"), info.isDir() ? tr("\u2014") : formatSize(quint64(info.size())));
         add(tr("Modified now:"), info.lastModified().toString(QStringLiteral("yyyy-MM-dd HH:mm")));
-        if (!info.exists())
-            add(tr("Status:"), tr("No longer exists"));
     } else {
         add(tr("Status:"), tr("No longer exists on disk (stale index entry)"));
     }
@@ -409,17 +411,30 @@ void MainWindow::onFileCreated(const QString &path, bool isDir)
 {
     if (shouldSkipEntry(path))
         return;
-    IndexEntry e;
-    e.path = path;
-    e.isDir = isDir;
     QFileInfo info(path);
     if (!info.exists())
         return;
+    if (isDir) {
+        indexDirectoryTree(path);
+        return;
+    }
+    IndexEntry e;
+    e.path = path;
+    e.isDir = false;
     e.mtime = info.lastModified().toSecsSinceEpoch();
-    e.size = isDir ? 0 : quint64(info.size());
+    e.size = quint64(info.size());
 
-    // Update memory.
-    index_.push_back(e);
+    // Update memory (replace a stale entry for the same path, if any).
+    bool replaced = false;
+    for (IndexEntry &existing : index_) {
+        if (existing.path == e.path) {
+            existing = e;
+            replaced = true;
+            break;
+        }
+    }
+    if (!replaced)
+        index_.push_back(e);
 
     // Update DB.
     {
@@ -427,11 +442,110 @@ void MainWindow::onFileCreated(const QString &path, bool isDir)
         Database index(db);
         index.upsert(e);
     }
-    if (isDir)
-        watcher_.addWatch(path);
     updateStatus();
     if (!searchEdit_->text().trimmed().isEmpty())
         searchDebounce_.start(); // refresh visible results
+}
+
+void MainWindow::indexDirectoryTree(const QString &rootPath)
+{
+    if (shouldSkipEntry(rootPath))
+        return;
+    const QFileInfo rootInfo(rootPath);
+    if (!rootInfo.exists() || !rootInfo.isDir())
+        return;
+
+    std::vector<IndexEntry> added;
+    std::function<void(const QString &)> walk = [&](const QString &dirPath) {
+        if (shouldSkipEntry(dirPath))
+            return;
+        watcher_.addWatch(dirPath);
+        const QFileInfo dirInfo(dirPath);
+        IndexEntry de;
+        de.path = dirPath;
+        de.isDir = true;
+        de.mtime = dirInfo.lastModified().toSecsSinceEpoch();
+        de.size = 0;
+        added.push_back(de);
+
+        const QFileInfoList children = QDir(dirPath).entryInfoList(
+            QDir::Dirs | QDir::Files | QDir::NoDotAndDotDot | QDir::Hidden | QDir::System,
+            QDir::NoSort);
+        for (const QFileInfo &fi : children) {
+            if (fi.isSymLink())
+                continue;
+            if (fi.isDir()) {
+                walk(fi.absoluteFilePath());
+            } else if (fi.isFile()) {
+                IndexEntry fe;
+                fe.path = fi.absoluteFilePath();
+                fe.isDir = false;
+                fe.size = quint64(fi.size());
+                fe.mtime = fi.lastModified().toSecsSinceEpoch();
+                added.push_back(fe);
+            }
+        }
+    };
+    walk(rootPath);
+    if (added.empty())
+        return;
+
+    // Merge into memory, replacing stale entries with the same paths.
+    QSet<QString> addedPaths;
+    addedPaths.reserve(int(added.size() * 2));
+    for (const IndexEntry &e : added)
+        addedPaths.insert(e.path);
+    index_.erase(std::remove_if(index_.begin(), index_.end(),
+                                [&addedPaths](const IndexEntry &e) {
+                                    return addedPaths.contains(e.path);
+                                }),
+                 index_.end());
+    index_.insert(index_.end(), added.begin(), added.end());
+
+    {
+        QSqlDatabase db = Database::openConnection(indexPath_, QStringLiteral("main"));
+        Database index(db);
+        db.transaction();
+        index.upsertBatch(added, nullptr);
+        db.commit();
+    }
+    updateStatus();
+    if (!searchEdit_->text().trimmed().isEmpty())
+        searchDebounce_.start();
+}
+
+void MainWindow::onFileModified(const QString &path)
+{
+    if (shouldSkipEntry(path))
+        return;
+    const QFileInfo info(path);
+    if (!info.exists() || info.isDir())
+        return;
+    IndexEntry e;
+    e.path = path;
+    e.isDir = false;
+    e.mtime = info.lastModified().toSecsSinceEpoch();
+    e.size = quint64(info.size());
+
+    bool replaced = false;
+    for (IndexEntry &existing : index_) {
+        if (existing.path == e.path) {
+            existing = e;
+            replaced = true;
+            break;
+        }
+    }
+    if (!replaced)
+        index_.push_back(e);
+
+    {
+        QSqlDatabase db = Database::openConnection(indexPath_, QStringLiteral("main"));
+        Database index(db);
+        index.upsert(e);
+    }
+    updateStatus();
+    if (!searchEdit_->text().trimmed().isEmpty())
+        searchDebounce_.start();
 }
 
 void MainWindow::onFileDeleted(const QString &path, bool wasDir)
@@ -456,6 +570,8 @@ void MainWindow::onFileDeleted(const QString &path, bool wasDir)
         else
             index.removePath(path);
     }
+    if (wasDir)
+        watcher_.removeWatchPrefix(path);
     updateStatus();
     if (!searchEdit_->text().trimmed().isEmpty())
         searchDebounce_.start();
@@ -474,11 +590,8 @@ bool MainWindow::shouldSkipEntry(const QString &path) const
     if (path == indexPath_ || path == indexPath_ + QLatin1String("-wal")
         || path == indexPath_ + QLatin1String("-shm"))
         return true;
-    for (const QString &ex : Indexer::alwaysExcluded()) {
-        if (path == ex || path.startsWith(ex + QLatin1Char('/')))
-            return true;
-    }
-    for (const QString &ex : excludes_) {
+    const QStringList exclusions = Indexer::effectiveExcludes(roots_, excludes_);
+    for (const QString &ex : exclusions) {
         if (path == ex || path.startsWith(ex + QLatin1Char('/')))
             return true;
     }

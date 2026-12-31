@@ -37,6 +37,9 @@ if(ZSTD_FOUND)
     target_link_libraries(OpenWareImager PRIVATE PkgConfig::ZSTD)
 endif()
 
+set_target_properties(OpenWareImager PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/src")
+
 include(GNUInstallDirs)
 install(TARGETS OpenWareImager RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 install(FILES resources/com.openware.Imager.desktop

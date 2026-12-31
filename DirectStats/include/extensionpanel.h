@@ -23,11 +23,13 @@ public:
     bool hasSelection() const { return hasSelection_; }
 
 signals:
-    void extensionSelected(const QString &extension); // empty string = clear
+    // extension may be empty when active (files with no extension).
+    void extensionSelected(const QString &extension, bool active);
 
 private:
     QString selectedExtension_;
     bool hasSelection_ = false;
+    int lastClickedRow_ = -1;
 };
 
 } // namespace ow

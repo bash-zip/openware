@@ -165,6 +165,14 @@ void TreemapWidget::setRoot(const TreeNode *root)
 void TreemapWidget::setFilterExtension(const QString &extension)
 {
     filterExtension_ = extension;
+    filterActive_ = true;
+    update();
+}
+
+void TreemapWidget::clearFilterExtension()
+{
+    filterExtension_.clear();
+    filterActive_ = false;
     update();
 }
 
@@ -222,7 +230,7 @@ void TreemapWidget::paintEvent(QPaintEvent *)
                        ? QColor(60, 60, 60) : QColor(210, 210, 210);
         else {
             fill = colorForExtension(n->extension);
-            if (!filterExtension_.isEmpty() && n->extension != filterExtension_)
+            if (filterActive_ && n->extension != filterExtension_)
                 fill = QColor(fill.red(), fill.green(), fill.blue(), 60);
         }
         painter.fillRect(pair.second, fill);

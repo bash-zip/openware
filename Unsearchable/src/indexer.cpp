@@ -39,15 +39,19 @@ QStringList Indexer::effectiveExcludes(const QStringList &roots,
 {
     QStringList always = alwaysExcluded();
     for (const QString &rootRaw : roots) {
-        const QString root = rootRaw.endsWith(QLatin1Char('/'))
-            ? rootRaw.chopped(1) : rootRaw;
+        // Normalise the root while keeping "/" itself intact.
+        QString root = rootRaw;
+        while (root.size() > 1 && root.endsWith(QLatin1Char('/')))
+            root.chop(1);
+        if (root.isEmpty())
+            continue;
         always.erase(std::remove_if(always.begin(), always.end(),
                                     [&root](const QString &ex) {
-                                        // Drop the built-in exclusion when the
-                                        // excluded path is inside a root, or
-                                        // the root is inside the excluded path.
-                                        return ex == root
-                                            || ex.startsWith(root + QLatin1Char('/'))
+                                        // Keep built-in exclusions inside a
+                                        // root (including root "/"), but drop
+                                        // them when the root itself is at or
+                                        // below an excluded path.
+                                        return root == ex
                                             || root.startsWith(ex + QLatin1Char('/'));
                                     }),
                      always.end());
@@ -106,96 +110,99 @@ void Indexer::run(QStringList roots, QStringList excludes, bool fullRebuild)
     // thread-affinity errors.
     const QString connName = QStringLiteral("indexer-%1")
                                  .arg(qlonglong(reinterpret_cast<qintptr>(QThread::currentThread())));
+    bool ok = false;
+    QString error;
+    quint64 total = 0;
+    bool cancelled = false;
     {
         QSqlDatabase db = Database::openConnection(indexPath_, connName);
         Database index(db);
-        QString error;
-        if (!index.createSchema(&error)) {
-            running_.store(false);
-            emit finished(false, error, 0, false);
-            return;
-        }
+        if (index.createSchema(&error)) {
+            const QStringList excludesFull = effectiveExcludes(roots, excludes)
+                + QStringList{ indexPath_, indexPath_ + QStringLiteral("-wal"),
+                               indexPath_ + QStringLiteral("-shm") };
 
-        const QStringList excludesFull = effectiveExcludes(roots, excludes)
-            + QStringList{ indexPath_, indexPath_ + QStringLiteral("-wal"),
-                           indexPath_ + QStringLiteral("-shm") };
-
-
-        // Existing entries for verification mode (path → entry).
-        QHash<QString, IndexEntry> existing;
-        if (!fullRebuild) {
-            std::vector<IndexEntry> old;
-            if (index.loadAll(&old, &error)) {
-                existing.reserve(old.size() * 2);
-                for (auto &e : old)
-                    existing.insert(e.path, std::move(e));
-            }
-        }
-
-        std::vector<IndexEntry> walked; // everything found on disk
-        quint64 count = 0;
-
-        // Walk each root.
-        for (const QString &root : roots) {
-            if (cancel_.load())
-                break;
-            if (!QFileInfo(root).isDir())
-                continue;
-            walkDir(root, excludesFull, fullRebuild ? nullptr : &existing, &walked, &count);
-        }
-
-        if (cancel_.load()) {
-            running_.store(false);
-            emit finished(false, QString(), 0, true);
-            return;
-        }
-
-        bool ok = true;
-        if (fullRebuild) {
-            ok = index.replaceAll(walked, &error); // owns its transaction
-        } else {
-            // Incremental: delete stale rows, upsert new/changed rows only.
-            QSet<QString> walkedPaths;
-            walkedPaths.reserve(walked.size() * 2);
-            std::vector<IndexEntry> changed;
-            changed.reserve(walked.size() / 8);
-            for (const IndexEntry &e : walked) {
-                walkedPaths.insert(e.path);
-                auto it = existing.constFind(e.path);
-                if (it == existing.constEnd() || it->size != e.size
-                    || it->mtime != e.mtime || it->isDir != e.isDir)
-                    changed.push_back(e);
-            }
-            std::vector<QString> removed;
-            for (auto it = existing.constBegin(); it != existing.constEnd(); ++it)
-                if (!walkedPaths.contains(it.key()))
-                    removed.push_back(it.key());
-
-            db.transaction();
-            for (const QString &p : removed) {
-                if (!index.removePath(p, &error)) {
-                    ok = false;
-                    break;
+            // Existing entries for verification mode (path → entry).
+            QHash<QString, IndexEntry> existing;
+            if (!fullRebuild) {
+                std::vector<IndexEntry> old;
+                if (index.loadAll(&old, &error)) {
+                    existing.reserve(old.size() * 2);
+                    for (auto &e : old)
+                        existing.insert(e.path, std::move(e));
                 }
             }
-            if (ok && !changed.empty())
-                ok = index.upsertBatch(changed, &error);
-            if (ok)
-                ok = db.commit();
-            else
-                db.rollback();
-        }
-        if (!ok) {
-            running_.store(false);
-            emit finished(false, error.isEmpty() ? db.lastError().text() : error, 0, false);
-            return;
-        }
 
-        emit finished(true, QString(), static_cast<quint64>(walked.size()), false);
+            std::vector<IndexEntry> walked; // everything found on disk
+            quint64 count = 0;
+
+            // Walk each root.
+            for (const QString &rootRaw : roots) {
+                if (cancel_.load())
+                    break;
+                QString root = rootRaw;
+                while (root.size() > 1 && root.endsWith(QLatin1Char('/')))
+                    root.chop(1);
+                if (root.isEmpty() || !QFileInfo(root).isDir())
+                    continue;
+                walkDir(root, excludesFull, fullRebuild ? nullptr : &existing, &walked, &count);
+            }
+
+            if (cancel_.load()) {
+                cancelled = true;
+            } else if (fullRebuild) {
+                ok = index.replaceAll(walked, &error); // owns its transaction
+                if (ok) {
+                    total = static_cast<quint64>(walked.size());
+                    error.clear();
+                } else if (error.isEmpty()) {
+                    error = db.lastError().text();
+                }
+            } else {
+                // Incremental: delete stale rows, upsert new/changed rows only.
+                QSet<QString> walkedPaths;
+                walkedPaths.reserve(walked.size() * 2);
+                std::vector<IndexEntry> changed;
+                changed.reserve(walked.size() / 8);
+                for (const IndexEntry &e : walked) {
+                    walkedPaths.insert(e.path);
+                    auto it = existing.constFind(e.path);
+                    if (it == existing.constEnd() || it->size != e.size
+                        || it->mtime != e.mtime || it->isDir != e.isDir)
+                        changed.push_back(e);
+                }
+                std::vector<QString> removed;
+                for (auto it = existing.constBegin(); it != existing.constEnd(); ++it)
+                    if (!walkedPaths.contains(it.key()))
+                        removed.push_back(it.key());
+
+                ok = true;
+                db.transaction();
+                for (const QString &p : removed) {
+                    if (!index.removePath(p, &error)) {
+                        ok = false;
+                        break;
+                    }
+                }
+                if (ok && !changed.empty())
+                    ok = index.upsertBatch(changed, &error);
+                if (ok)
+                    ok = db.commit();
+                else
+                    db.rollback();
+                if (ok) {
+                    total = static_cast<quint64>(walked.size());
+                    error.clear();
+                } else if (error.isEmpty()) {
+                    error = db.lastError().text();
+                }
+            }
+        }
     }
     // Drop this thread's connection now that nothing references it.
     QSqlDatabase::removeDatabase(connName);
     running_.store(false);
+    emit finished(ok, error, total, cancelled);
 }
 
 void Indexer::walkDir(const QString &dirPath, const QStringList &excludes,
@@ -237,7 +244,10 @@ void Indexer::walkDir(const QString &dirPath, const QStringList &excludes,
         const QString name = QString::fromLocal8Bit(entry->d_name);
         if (name == QLatin1String(".") || name == QLatin1String(".."))
             continue;
-        const QString childPath = dirPath + QLatin1Char('/') + name;
+        const QString childPath = (dirPath.endsWith(QLatin1Char('/'))
+                                       ? dirPath
+                                       : dirPath + QLatin1Char('/'))
+            + name;
         if (shouldExclude(childPath, excludes))
             continue;
 

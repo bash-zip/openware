@@ -26,11 +26,13 @@ public:
     // Adds/removes watches. Safe to call repeatedly; no-ops when already set.
     bool addWatch(const QString &dirPath);
     void removeWatch(const QString &dirPath);
+    void removeWatchPrefix(const QString &dirPath);
     void clear();
 
 signals:
     void fileCreated(const QString &path, bool isDir);
     void fileDeleted(const QString &path, bool wasDir);
+    void fileModified(const QString &path);
     void fileMoved(const QString &fromPath, const QString &toPath, bool isDir);
     void rescanNeeded();                 // queue overflow — full reindex advised
     void watchLimitReached();            // ENOSPC — fallback scanning advised
@@ -43,8 +45,8 @@ private:
     QSocketNotifier *notifier_ = nullptr;
     QHash<int, QString> watchPaths_;     // wd → dir path
     QSet<QString> watchedPaths_;
-    QString movedFrom_;                  // last IN_MOVED_FROM path
-    bool movedFromIsDir_ = false;
+    QHash<quint32, QString> movedFromByCookie_; // inotify cookie → moved-from path
+    QHash<quint32, bool> movedFromIsDirByCookie_;
 };
 
 } // namespace ow

@@ -272,6 +272,8 @@ void MainWindow::toggleRecording()
                              tr("Cannot record while playback is running."));
         return;
     }
+    if (actionList_)
+        actionList_->hide();
     doc_.clear();
     lastMoveMs_ = 0;
     QString error;
@@ -326,8 +328,28 @@ void MainWindow::togglePlayback()
     updateStatus();
 }
 
+void MainWindow::togglePlayPause()
+{
+#ifdef OW_HAVE_X11
+    if (player_.isRunning()) {
+        if (player_.isPaused())
+            player_.resume();
+        else
+            player_.pause();
+        updateStatus();
+        return;
+    }
+#endif
+    togglePlayback();
+}
+
 void MainWindow::openMacro()
 {
+    if (recording_) {
+        QMessageBox::information(this, tr("OpenWare Macro"),
+                                 tr("Stop recording before opening a macro."));
+        return;
+    }
     const QString path = QFileDialog::getOpenFileName(
         this, tr("Open Macro"), defaultMacroDirectory(),
         tr("OpenWare Macros (*.owmacro);;All Files (*)"));
@@ -347,6 +369,11 @@ void MainWindow::openMacro()
 
 void MainWindow::saveMacro()
 {
+    if (recording_) {
+        QMessageBox::information(this, tr("OpenWare Macro"),
+                                 tr("Stop recording before saving a macro."));
+        return;
+    }
     if (doc_.isEmpty()) {
         QMessageBox::information(this, tr("OpenWare Macro"), tr("Nothing to save."));
         return;
@@ -367,6 +394,11 @@ void MainWindow::saveMacro()
 
 void MainWindow::showActionList()
 {
+    if (recording_) {
+        QMessageBox::information(this, tr("OpenWare Macro"),
+                                 tr("Stop recording before editing the action list."));
+        return;
+    }
     if (!actionList_) {
         actionList_ = new ActionListDialog(this);
     }
@@ -394,8 +426,10 @@ void MainWindow::updateStatus()
             const int loop = player_.currentLoop();
             const int total = player_.totalLoops();
             text = total == 0
-                ? tr("Playing\u2026 loop %1 (\u221e)").arg(loop)
-                : tr("Playing\u2026 loop %1/%2").arg(loop).arg(total);
+                ? tr("Playing\u2026 loop %1 (\u221e, press %2 to pause)")
+                      .arg(loop).arg(playHotkey_)
+                : tr("Playing\u2026 loop %1/%2 (press %3 to pause)")
+                      .arg(loop).arg(total).arg(playHotkey_);
         }
     }
     if (state != 0) {
@@ -438,7 +472,7 @@ void MainWindow::applyHotkeys()
         list.append({ QStringLiteral("play"), play });
         hotkeys_.hotkeyCallback = [this](const QString &id) {
             QMetaObject::invokeMethod(this, id == QStringLiteral("record")
-                ? SLOT(toggleRecording()) : SLOT(togglePlayback()),
+                ? SLOT(toggleRecording()) : SLOT(togglePlayPause()),
                 Qt::QueuedConnection);
         };
         if (!hotkeys_.setHotkeys(list, &error)) {
@@ -458,6 +492,8 @@ void MainWindow::stopRecordingInternal()
         return;
     recording_ = false;
     recorder_.stop();
+    if (actionList_)
+        actionList_->setDocument(&doc_);
 #endif
 }
 

@@ -69,7 +69,7 @@ void X11Player::run()
     for (int l = 0; loops_ == 0 || l < loops_; ++l) {
         if (stopFlag_.load())
             break;
-        loop_.store(loops_ == 0 ? l + 1 : l + 1);
+        loop_.store(l + 1);
         qint64 prevT = 0;
         for (const MacroAction &a : actions_) {
             if (stopFlag_.load())
@@ -118,15 +118,20 @@ void X11Player::run()
 
 bool X11Player::waitInterruptible(int ms)
 {
-    const qint64 deadline = QDateTime::currentMSecsSinceEpoch() + ms;
-    while (QDateTime::currentMSecsSinceEpoch() < deadline) {
+    qint64 remaining = ms;
+    qint64 last = QDateTime::currentMSecsSinceEpoch();
+    while (remaining > 0) {
         if (stopFlag_.load())
             return false;
-        if (!paused_.load()) {
-            QThread::msleep(8);
-        } else {
-            QThread::msleep(30); // poll slowly while paused
+        if (paused_.load()) {
+            QThread::msleep(20);
+            last = QDateTime::currentMSecsSinceEpoch();
+            continue;
         }
+        QThread::msleep(static_cast<unsigned long>(qMin<qint64>(remaining, 8)));
+        const qint64 now = QDateTime::currentMSecsSinceEpoch();
+        remaining -= now - last;
+        last = now;
     }
     return !stopFlag_.load();
 }

@@ -85,7 +85,7 @@ void collectFiles(const QString &path, const QString &archiveRootName,
     QFileInfo info(path);
     if (shouldRecurse(info)) {
         outDirs->append(archiveRootName);
-        QDirIterator it(path, QDir::Files | QDir::Dirs | QDir::NoDotAndDotDot,
+        QDirIterator it(path, QDir::Files | QDir::Dirs | QDir::Hidden | QDir::NoDotAndDotDot,
                         QDirIterator::Subdirectories);
         while (it.hasNext()) {
             const QString p = it.next();
@@ -174,8 +174,10 @@ bool ArchiveLib::createArchive(const CreateOptions &options, ProgressFn onProgre
                 r = archive_write_add_filter_gzip(a);
             else if (id == QLatin1String("tar.bz2"))
                 r = archive_write_add_filter_bzip2(a);
-            else if (id == QLatin1String("tar.xz") || id == QLatin1String("tar.lzma"))
+            else if (id == QLatin1String("tar.xz"))
                 r = archive_write_add_filter_xz(a);
+            else if (id == QLatin1String("tar.lzma"))
+                r = archive_write_add_filter_lzma(a);
             else if (id == QLatin1String("tar.zst"))
                 r = archive_write_add_filter_zstd(a);
             else if (id == QLatin1String("tar.lzo"))
@@ -189,8 +191,10 @@ bool ArchiveLib::createArchive(const CreateOptions &options, ProgressFn onProgre
                 filterName = QByteArrayLiteral("gzip");
             else if (id == QLatin1String("tar.bz2"))
                 filterName = QByteArrayLiteral("bzip2");
-            else if (id == QLatin1String("tar.xz") || id == QLatin1String("tar.lzma"))
+            else if (id == QLatin1String("tar.xz"))
                 filterName = QByteArrayLiteral("xz");
+            else if (id == QLatin1String("tar.lzma"))
+                filterName = QByteArrayLiteral("lzma");
             else if (id == QLatin1String("tar.zst"))
                 filterName = QByteArrayLiteral("zstd");
             else if (id == QLatin1String("tar.lzo"))
@@ -405,7 +409,10 @@ bool ArchiveLib::extractArchive(const QString &archivePath, const QString &destD
     archive_read_support_format_all(in);
     archive_read_support_filter_all(in);
     struct archive *out = archive_write_disk_new();
-    archive_write_disk_set_options(out, ARCHIVE_EXTRACT_TIME | ARCHIVE_EXTRACT_PERM);
+    archive_write_disk_set_options(out,
+                                   ARCHIVE_EXTRACT_TIME | ARCHIVE_EXTRACT_PERM
+                                       | ARCHIVE_EXTRACT_SECURE_SYMLINKS
+                                       | ARCHIVE_EXTRACT_SECURE_NODOTDOT);
     archive_write_disk_set_standard_lookup(out);
 
     if (archive_read_open_filename_w(in, archivePath.toStdWString().c_str(), 1024 * 64) != ARCHIVE_OK) {
@@ -435,6 +442,19 @@ bool ArchiveLib::extractArchive(const QString &archivePath, const QString &destD
         if (isUnsafeEntryPath(path)) {
             archive_read_data_skip(in);
             continue;
+        }
+        // Never let a symlink or hardlink target escape the destination.
+        if (const char *link = archive_entry_symlink(entry)) {
+            if (isUnsafeEntryPath(QString::fromUtf8(link))) {
+                archive_read_data_skip(in);
+                continue;
+            }
+        }
+        if (const char *link = archive_entry_hardlink(entry)) {
+            if (isUnsafeEntryPath(QString::fromUtf8(link))) {
+                archive_read_data_skip(in);
+                continue;
+            }
         }
         // Normalize and bind to destination.
         const QString target = QDir(destDir).absoluteFilePath(path);

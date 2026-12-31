@@ -5,6 +5,7 @@
 #include "archiveworker.h"
 
 #include <QComboBox>
+#include <QCloseEvent>
 #include <QMimeData>
 #include <QDragEnterEvent>
 #include <QDropEvent>
@@ -22,6 +23,7 @@
 #include <QStatusBar>
 #include <QTableWidget>
 #include <QThread>
+#include <QTimer>
 #include <QTabWidget>
 #include <QVBoxLayout>
 
@@ -67,8 +69,12 @@ MainWindow::MainWindow(QWidget *parent)
 
 MainWindow::~MainWindow()
 {
-    if (worker_)
-        worker_->requestCancel();
+    if (thread_ && thread_->isRunning()) {
+        if (worker_)
+            worker_->requestCancel();
+        thread_->quit();
+        thread_->wait();
+    }
 }
 
 void MainWindow::buildUi()
@@ -353,14 +359,25 @@ void MainWindow::startWorker(ArchiveWorker *worker)
 {
     worker_ = worker;
     auto *thread = new QThread(this);
+    thread_ = thread;
     worker->moveToThread(thread);
     connect(thread, &QThread::started, worker, &ArchiveWorker::run);
     connect(worker, &ArchiveWorker::progress, this, &MainWindow::onProgress, Qt::QueuedConnection);
     connect(worker, &ArchiveWorker::listingReady, this, &MainWindow::onListingReady, Qt::QueuedConnection);
     connect(worker, &ArchiveWorker::finished, this, &MainWindow::onFinished, Qt::QueuedConnection);
-    connect(worker, &ArchiveWorker::finished, thread, &QThread::quit, Qt::QueuedConnection);
+    connect(worker, &ArchiveWorker::finished, thread, &QThread::quit, Qt::DirectConnection);
     connect(thread, &QThread::finished, worker, &QObject::deleteLater);
-    connect(thread, &QThread::finished, thread, &QObject::deleteLater);
+    connect(thread, &QThread::finished, this, [this, thread]() {
+        if (thread_ == thread) {
+            thread_ = nullptr;
+            worker_ = nullptr;
+        }
+        thread->deleteLater();
+        if (closingPending_) {
+            closingPending_ = false;
+            QTimer::singleShot(0, this, &QWidget::close);
+        }
+    });
     thread->start();
 }
 
@@ -467,8 +484,13 @@ void MainWindow::populateForScreenshot()
 
 void MainWindow::closeEvent(QCloseEvent *event)
 {
-    if (worker_)
+    if (busy_ && thread_ && thread_->isRunning()) {
+        closingPending_ = true;
         worker_->requestCancel();
+        statusLabel_->setText(tr("Stopping…"));
+        event->ignore();
+        return;
+    }
     QMainWindow::closeEvent(event);
 }
 

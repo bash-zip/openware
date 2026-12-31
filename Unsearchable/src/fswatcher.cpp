@@ -14,7 +14,7 @@ namespace ow {
 
 namespace {
 constexpr uint32_t kWatchMask = IN_CREATE | IN_DELETE | IN_MOVED_FROM | IN_MOVED_TO
-    | IN_DELETE_SELF | IN_MOVE_SELF;
+    | IN_CLOSE_WRITE | IN_ATTRIB | IN_DELETE_SELF | IN_MOVE_SELF;
 constexpr size_t kEventSize = sizeof(struct inotify_event);
 constexpr size_t kBufLen = 64 * 1024;
 } // namespace
@@ -69,6 +69,24 @@ void FsWatcher::removeWatch(const QString &dirPath)
     watchedPaths_.remove(dirPath);
 }
 
+void FsWatcher::removeWatchPrefix(const QString &dirPath)
+{
+    if (fd_ < 0)
+        return;
+    const QString prefix = dirPath.endsWith(QLatin1Char('/'))
+        ? dirPath
+        : dirPath + QLatin1Char('/');
+    for (auto it = watchPaths_.begin(); it != watchPaths_.end();) {
+        if (it.value() == dirPath || it.value().startsWith(prefix)) {
+            ::inotify_rm_watch(fd_, it.key());
+            watchedPaths_.remove(it.value());
+            it = watchPaths_.erase(it);
+        } else {
+            ++it;
+        }
+    }
+}
+
 void FsWatcher::clear()
 {
     for (auto it = watchPaths_.constBegin(); it != watchPaths_.constEnd(); ++it)
@@ -84,35 +102,58 @@ void FsWatcher::processEvents(int fd)
     for (;;) {
         const ssize_t n = ::read(fd_, buf, sizeof(buf));
         if (n <= 0) {
-            if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK))
-                return; // drained
+            if (n < 0 && errno == EINTR)
+                continue;
+            // MOVED_FROM events without a matching MOVED_TO (moved outside
+            // the watched set) are deletions.
+            for (auto it = movedFromByCookie_.constBegin();
+                 it != movedFromByCookie_.constEnd(); ++it) {
+                emit fileDeleted(it.value(),
+                                 movedFromIsDirByCookie_.value(it.key(), false));
+            }
+            movedFromByCookie_.clear();
+            movedFromIsDirByCookie_.clear();
             return;
         }
         ssize_t off = 0;
         while (off + kEventSize <= n) {
             auto *ev = reinterpret_cast<struct inotify_event *>(buf + off);
+            const ssize_t step = static_cast<ssize_t>(kEventSize + ev->len);
             if (ev->mask & IN_Q_OVERFLOW) {
+                movedFromByCookie_.clear();
+                movedFromIsDirByCookie_.clear();
                 emit rescanNeeded();
-                off += kEventSize + ev->len;
+                off += step;
+                continue;
+            }
+            if (ev->mask & IN_IGNORED) {
+                const QString gone = watchPaths_.take(ev->wd);
+                if (!gone.isEmpty())
+                    watchedPaths_.remove(gone);
+                off += step;
                 continue;
             }
             const QString dirPath = watchPaths_.value(ev->wd);
             if (dirPath.isEmpty()) {
-                off += kEventSize + ev->len;
+                off += step;
                 continue;
             }
             const QString name = ev->len > 0 ? QString::fromLocal8Bit(ev->name) : QString();
             const QString child = name.isEmpty() ? dirPath
-                                                 : dirPath + QLatin1Char('/') + name;
+                                                 : (dirPath.endsWith(QLatin1Char('/'))
+                                                        ? dirPath + name
+                                                        : dirPath + QLatin1Char('/') + name);
             const bool isDir = (ev->mask & IN_ISDIR) != 0;
+            const quint32 cookie = ev->cookie;
 
             if (ev->mask & IN_MOVED_FROM) {
-                movedFrom_ = child;
-                movedFromIsDir_ = isDir;
+                movedFromByCookie_.insert(cookie, child);
+                movedFromIsDirByCookie_.insert(cookie, isDir);
             } else if (ev->mask & IN_MOVED_TO) {
-                if (!movedFrom_.isEmpty()) {
-                    emit fileMoved(movedFrom_, child, isDir);
-                    movedFrom_.clear();
+                if (movedFromByCookie_.contains(cookie)) {
+                    const QString from = movedFromByCookie_.take(cookie);
+                    const bool fromIsDir = movedFromIsDirByCookie_.take(cookie);
+                    emit fileMoved(from, child, isDir || fromIsDir);
                 } else {
                     emit fileCreated(child, isDir);
                 }
@@ -120,12 +161,15 @@ void FsWatcher::processEvents(int fd)
                 emit fileCreated(child, isDir);
             } else if (ev->mask & IN_DELETE) {
                 emit fileDeleted(child, isDir);
+            } else if (ev->mask & (IN_CLOSE_WRITE | IN_ATTRIB)) {
+                if (!isDir)
+                    emit fileModified(child);
             } else if (ev->mask & IN_DELETE_SELF || ev->mask & IN_MOVE_SELF) {
                 // The watched directory itself disappeared.
                 emit fileDeleted(dirPath, true);
                 removeWatch(dirPath);
             }
-            off += kEventSize + ev->len;
+            off += step;
         }
     }
 }

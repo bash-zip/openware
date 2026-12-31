@@ -43,7 +43,7 @@ private slots:
     void showProperties();
     void copyPath();
     void searchChanged(const QString &text);
-    void applyExtensionFilter(const QString &extension);
+    void applyExtensionFilter(const QString &extension, bool active);
 
 private:
     void buildUi();

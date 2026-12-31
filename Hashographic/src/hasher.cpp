@@ -36,6 +36,18 @@ QString algoName(HashAlgo algo)
     return QStringLiteral("?");
 }
 
+bool FileHasher::isAvailable(HashAlgo algo)
+{
+    if (algo == HashAlgo::Blake3) {
+#ifdef OW_HAVE_BLAKE3
+        return true;
+#else
+        return false;
+#endif
+    }
+    return algo >= HashAlgo::Md5 && algo < HashAlgo::Count;
+}
+
 namespace {
 
 QCryptographicHash::Algorithm qtAlgo(HashAlgo algo)

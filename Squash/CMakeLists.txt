@@ -26,6 +26,9 @@ add_executable(OpenWareSquash
 target_include_directories(OpenWareSquash PRIVATE include)
 target_link_libraries(OpenWareSquash PRIVATE Qt6::Widgets PkgConfig::LIBARCHIVE)
 
+set_target_properties(OpenWareSquash PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/src")
+
 include(GNUInstallDirs)
 install(TARGETS OpenWareSquash RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 install(FILES resources/com.openware.Squash.desktop
