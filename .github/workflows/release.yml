@@ -59,10 +59,36 @@ jobs:
           name: ${{ matrix.app }}-AppImage
           path: dist/*.AppImage
 
+  infinitty:
+    # Infinitty is a Rust/wgpu application; it needs its own AppDir recipe
+    # (no Qt or linuxdeployqt). Same old base for glibc compatibility.
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+      - name: Download appimagetool
+        run: |
+          wget -q https://github.com/AppImage/AppImageKit/releases/download/continuous/appimagetool-x86_64.AppImage
+          chmod +x appimagetool-x86_64.AppImage
+          echo "APPIMAGETOOL=$PWD/appimagetool-x86_64.AppImage" >> $GITHUB_ENV
+      - name: Test (Infinitty)
+        run: cargo test --locked --manifest-path Infinitty/Cargo.toml
+      - name: Build AppImage (Infinitty)
+        run: |
+          bash Infinitty/packaging/build-appimage.sh "$APPIMAGETOOL"
+          mkdir -p dist
+          mv Infinitty/packaging/Infinitty-x86_64.AppImage dist/
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Infinitty-AppImage
+          path: dist/*.AppImage
+
   publish:
     # Attach all AppImages to the GitHub Release for the pushed tag.
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: appimage
+    needs: [appimage, infinitty]
     runs-on: ubuntu-latest
     permissions:
       contents: write

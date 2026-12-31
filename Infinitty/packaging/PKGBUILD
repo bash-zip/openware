@@ -1,0 +1,36 @@
+# Maintainer: OpenWare <https://github.com/bash-zip/openware>
+pkgname=openware-infinitty
+pkgver=1.0.0
+pkgrel=1
+pkgdesc="GPU-accelerated tabbed terminal emulator written in Rust"
+arch=('x86_64' 'aarch64')
+url="https://github.com/bash-zip/openware"
+license=('MIT')
+depends=('hicolor-icon-theme' 'libxkbcommon' 'wayland' 'libx11' 'vulkan-icd-loader')
+makedepends=('cargo' 'rust' 'pkgconf')
+source=("openware-${pkgver}.tar.gz::https://github.com/bash-zip/openware/archive/refs/tags/v${pkgver}.tar.gz")
+sha256sums=('SKIP')
+
+build() {
+  cd "openware-${pkgver}/Infinitty"
+  cargo build --release --locked --target-dir "${srcdir}/target-infinitty"
+}
+
+check() {
+  cd "openware-${pkgver}/Infinitty"
+  cargo test --locked --target-dir "${srcdir}/target-infinitty"
+}
+
+package() {
+  cd "openware-${pkgver}/Infinitty"
+  install -Dm755 "${srcdir}/target-infinitty/release/Infinitty" \
+    "${pkgdir}/usr/bin/Infinitty"
+  install -Dm644 resources/com.openware.Infinitty.desktop \
+    "${pkgdir}/usr/share/applications/com.openware.Infinitty.desktop"
+  install -Dm644 resources/com.openware.Infinitty.metainfo.xml \
+    "${pkgdir}/usr/share/metainfo/com.openware.Infinitty.metainfo.xml"
+  install -Dm644 icons/com.openware.Infinitty.svg \
+    "${pkgdir}/usr/share/icons/hicolor/scalable/apps/com.openware.Infinitty.svg"
+  install -Dm644 LICENSE \
+    "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
+}

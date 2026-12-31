@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>com.openware.Infinitty</id>
+  <name>Infinitty</name>
+  <summary>GPU-accelerated tabbed terminal emulator</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <description>
+    <p>Infinitty is a fast terminal emulator for Linux written in Rust. It
+    renders the terminal grid and window chrome on the GPU with wgpu and
+    cosmic-text, while running a real PTY shell behind a tabbed interface.</p>
+    <ul>
+      <li>GPU-accelerated rendering with a dark gradient theme and compact tab strip</li>
+      <li>Multiple tabs with per-tab shells, title updates and exit/restart notice</li>
+      <li>UTF-8, ANSI attributes, 16/256/truecolor and 8000 lines of scrollback</li>
+      <li>Mouse selection, double/triple-click word and line selection, copy and paste</li>
+      <li>Mouse reporting, bracketed paste, focus events and IME preedit</li>
+      <li>HiDPI scaling, font zoom, fullscreen and custom shell/working directory</li>
+    </ul>
+    <p>Fully offline; no telemetry. MIT licensed.</p>
+  </description>
+  <launchable type="desktop-id">com.openware.Infinitty.desktop</launchable>
+  <url type="homepage">https://github.com/bash-zip/openware</url>
+  <developer_name>OpenWare</developer_name>
+  <releases>
+    <release version="1.0.0" date="2026-12-31">
+      <description><p>Initial release.</p></description>
+    </release>
+  </releases>
+  <content_rating type="oars-1.1"/>
+</component>

@@ -23,3 +23,27 @@ jobs:
         run: cmake --build ${{ matrix.app }}/build
       - name: Unit tests
         run: QT_QPA_PLATFORM=offscreen ctest --test-dir ${{ matrix.app }}/build --output-on-failure
+
+  rust:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: Infinitty
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - name: Cache Cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: Infinitty
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+      - name: Lint
+        run: cargo clippy --all-targets --locked -- -D warnings
+      - name: Tests
+        run: cargo test --locked
+      - name: Build release
+        run: cargo build --release --locked

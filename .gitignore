@@ -1,6 +1,10 @@
 # Build directories
 build*/
 cmake-build-*/
+Infinitty/target/
+Infinitty/packaging/AppDir/
+Infinitty/packaging/target-appimage/
+Infinitty/packaging/*.AppImage
 out/
 *.user
 

@@ -9,7 +9,7 @@ All OpenWare software is released under the [MIT License](LICENSE).
 
 ## Install (one line, no root needed)
 
-Installs the latest released versions of **all seven apps** as
+Installs the latest released versions of **all eight apps** as
 self-contained AppImages into `~/.local/bin`, with menu entries — no root,
 no daemon, no repository setup, and re-running it updates everything:
 
@@ -34,9 +34,8 @@ options are described in each app's README and in the roadmap below.
 | **OpenWare Hashographic** | dedicated hashers | File hashing & verification (MD5, SHA-1/256/512, BLAKE2b, BLAKE3) | [Hashographic/README.md](Hashographic/README.md) |
 | **OpenWare Squash** | archive managers | Create & extract zip, 7z, tar, tar.gz/xz/zst and more (libarchive) | [Squash/README.md](Squash/README.md) |
 | **OpenWare Imager** | Etcher | Write disk images (incl. .gz/.xz/.zst) to USB/SD with SHA-256 verification | [Imager/README.md](Imager/README.md) |
+| **Infinitty** | GPU terminals | GPU-accelerated tabbed terminal emulator, written in Rust (wgpu + cosmic-text) | [Infinitty/README.md](Infinitty/README.md) |
 
-Each application is independently usable, has its own build system and can be
-packaged on its own.
 Each application is independently usable, has its own build system and can be
 packaged on its own.
 
@@ -48,8 +47,8 @@ packaged on its own.
 | ![](Macro/screenshots/mainwindow.png) | ![](DirectStats/screenshots/mainwindow.png) | ![](Unsearchable/screenshots/mainwindow.png) |
 | **AutoClicker** | **Hashographic** | **Squash** |
 | ![](AutoClicker/screenshots/mainwindow.png) | ![](Hashographic/screenshots/mainwindow.png) | ![](Squash/screenshots/mainwindow.png) |
-| **Imager** | | |
-| ![](Imager/screenshots/mainwindow.png) | | |
+| **Imager** | **Infinitty** | |
+| ![](Imager/screenshots/mainwindow.png) | ![](Infinitty/screenshots/mainwindow.png) | |
 
 
 ## Platform support
@@ -58,8 +57,10 @@ packaged on its own.
   distributions.
 - **Primary development environment:** Arch Linux / KDE Plasma, Wayland with X11
   support where possible.
-- **Technology:** C++20 and Qt 6 (Widgets), with native Linux APIs (X11 XRecord/XTest,
-  inotify, SQLite). No Electron, no background daemons, no required network access.
+- **Technology:** C++20 and Qt 6 (Widgets) for the utility suite, with native
+  Linux APIs (X11 XRecord/XTest, inotify, SQLite); **Infinitty** is written in
+  Rust with wgpu, winit and cosmic-text. No Electron, no background daemons, no
+  required network access.
 
 Every application documents its exact Wayland and X11 capabilities honestly —
 including what Wayland security model makes impossible — in its own README.
@@ -73,6 +74,8 @@ Each application builds independently with CMake:
 sudo pacman -S --needed base-devel cmake qt6-base qt6-tools libx11 libxtst libarchive libblake3 zstd xz zlib
 # Ubuntu/Debian:
 sudo apt install build-essential cmake qt6-base-dev qt6-base-dev-tools libx11-dev libxtst-dev libarchive-dev libblake3-dev libzstd-dev liblzma-dev zlib1g-dev
+# Rust toolchain for Infinitty (Arch: sudo pacman -S rust; or use rustup):
+sudo apt install cargo rustc
 
 git clone https://github.com/bash-zip/openware.git
 cd openware
@@ -81,9 +84,14 @@ for app in Macro DirectStats Unsearchable AutoClicker Hashographic Squash Imager
   cmake -S $app -B $app/build -DCMAKE_BUILD_TYPE=Release
   cmake --build $app/build -j"$(nproc)"
 done
+
+# Infinitty (Rust, GPU-accelerated terminal):
+cargo build --release --locked --manifest-path Infinitty/Cargo.toml
+cargo test --locked --manifest-path Infinitty/Cargo.toml
 ```
 
-Binaries land in `<App>/build/src/`. Optional
+Qt binaries land in `<App>/build/src/`; Infinitty lands in
+`Infinitty/target/release/Infinitty`. Optional
 dependencies enable optional features: without `libblake3` Hashographic
 disables BLAKE3, without `libzstd` Imager disables `.zst` images — both
 reported at configure time. See each application's README for installation,
@@ -101,11 +109,14 @@ openware/
 ├── AutoClicker/                    # OpenWare AutoClicker (automatic mouse clicking)
 ├── Hashographic/                   # OpenWare Hashographic (file hashing & verification)
 ├── Squash/                         # OpenWare Squash (archive create/extract)
-└── Imager/                         # OpenWare Imager (USB/SD image writer)
+├── Imager/                         # OpenWare Imager (USB/SD image writer)
+└── Infinitty/                      # Infinitty (Rust/wgpu tabbed terminal emulator)
 ```
 
-Each application directory contains: `README.md`, `LICENSE`, `CMakeLists.txt`,
+The Qt application directories contain: `README.md`, `LICENSE`, `CMakeLists.txt`,
 `src/`, `include/`, `resources/`, `icons/`, `tests/` and `packaging/`.
+Infinitty is a Rust crate with `Cargo.toml`, `src/`, `tests/`, `resources/`,
+`icons/`, `screenshots/` and `packaging/`.
 
 ## Roadmap
 
@@ -115,7 +126,8 @@ Each application directory contains: `README.md`, `LICENSE`, `CMakeLists.txt`,
 - **v1.1** — OpenWare AutoClicker joins the family.
 - **v1.2 (current)** — OpenWare **Hashographic** (file hashing & verification),
   **Squash** (archive manager) and **Imager** (USB/SD image writer) join the
-  family.
+  family, alongside **Infinitty** (GPU-accelerated tabbed terminal emulator in
+  Rust).
 - **v1.3** — Wayland remote-desktop portal based macro/autoclicker input
   (where the desktop environment supports it); DirectStats: per-treemap
   colour scheme settings; Squash: password-protected archives.
@@ -128,8 +140,9 @@ See [CONTRIBUTING.md](CONTRIBUTING.md). Code of Conduct:
 
 ## Licence
 
-All code is MIT licensed. Third-party dependencies (Qt 6, X11, SQLite) are used
-under their respective licences and are documented in each application's README.
+All code is MIT licensed. Third-party dependencies (Qt 6, X11, SQLite, wgpu,
+winit, cosmic-text) are used under their respective licences and are documented
+in each application's README.
 OpenWare is not affiliated with, nor does it contain code from, TinyTask,
 WinDirStat, Everything or JAM Software. The applications are independent
 re-implementations of similar functionality.

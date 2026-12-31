@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Infinitty
+GenericName=Terminal Emulator
+Comment=GPU-accelerated tabbed terminal emulator
+Exec=Infinitty
+TryExec=Infinitty
+Icon=com.openware.Infinitty
+Categories=System;TerminalEmulator;
+Keywords=terminal;console;shell;tabs;gpu;vulkan;rust;
+Terminal=false
+StartupNotify=true
+StartupWMClass=Infinitty

@@ -29,6 +29,7 @@ declare -A APPS=(
   [Hashographic]=OpenWareHashographic
   [Squash]=OpenWareSquash
   [Imager]=OpenWareImager
+  [Infinitty]=Infinitty
 )
 
 need() {
@@ -82,16 +83,25 @@ install_app() {
   # Icon + menu entry.
   curl -fsSL --retry 3 -o "${ICON_DIR}/com.openware.${app}.svg" \
     "${raw}/${app}/icons/com.openware.${app}.svg" || true
-  cat > "${DESKTOP_DIR}/com.openware.${app}.desktop" <<EOF
-[Desktop Entry]
-Type=Application
-Name=OpenWare ${app}
-Exec=${BIN_DIR}/${bin}
-Icon=com.openware.${app}
-Categories=Utility;
-Terminal=false
-StartupNotify=true
-EOF
+  local display_name="OpenWare ${app}"
+  local comment_line=""
+  local categories="Utility;"
+  if [ "${app}" = "Infinitty" ]; then
+    display_name="Infinitty"
+    comment_line="Comment=GPU-accelerated tabbed terminal emulator"
+    categories="System;TerminalEmulator;"
+  fi
+  {
+    echo "[Desktop Entry]"
+    echo "Type=Application"
+    echo "Name=${display_name}"
+    if [ -n "${comment_line}" ]; then echo "${comment_line}"; fi
+    echo "Exec=${BIN_DIR}/${bin}"
+    echo "Icon=com.openware.${app}"
+    echo "Categories=${categories}"
+    echo "Terminal=false"
+    echo "StartupNotify=true"
+  } > "${DESKTOP_DIR}/com.openware.${app}.desktop"
   echo "  -> installed: ${BIN_DIR}/${bin}"
 }
 
