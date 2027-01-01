@@ -1,12 +1,13 @@
 # Maintainer: OpenWare <https://github.com/bash-zip/openware>
 pkgname=openware-infinitty
-pkgver=1.0.0
+pkgver=1.2.2
 pkgrel=1
 pkgdesc="GPU-accelerated tabbed terminal emulator written in Rust"
 arch=('x86_64' 'aarch64')
 url="https://github.com/bash-zip/openware"
 license=('MIT')
-depends=('hicolor-icon-theme' 'libxkbcommon' 'wayland' 'libx11' 'vulkan-icd-loader')
+depends=('hicolor-icon-theme' 'libx11' 'libxcursor' 'libxext' 'libxi' 'libxinerama' 'libxrandr' 'libxkbcommon' 'libxkbcommon-x11' 'wayland' 'libglvnd' 'vulkan-icd-loader')
+optdepends=('xdg-terminal-exec: pick Infinitty via the xdg-terminal-exec default-terminal spec')
 makedepends=('cargo' 'rust' 'pkgconf')
 source=("openware-${pkgver}.tar.gz::https://github.com/bash-zip/openware/archive/refs/tags/v${pkgver}.tar.gz")
 sha256sums=('SKIP')

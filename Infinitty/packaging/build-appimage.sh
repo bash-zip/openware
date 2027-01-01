@@ -15,28 +15,41 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 APPDIR="${HERE}/AppDir"
 BIN="Infinitty"
 APPIMAGETOOL="${1:-appimagetool}"
+TARGET_DIR="${CARGO_TARGET_DIR:-${HERE}/target-appimage}"
+TARGET_DIR="$(cd "${TARGET_DIR}" 2>/dev/null && pwd || echo "${TARGET_DIR}")"
 
-# AppImage-packaged tools need --appimage-extract-and-run when FUSE is unavailable.
+# AppImage-packaged tools need --appimage-extract-and-run when FUSE is
+# unavailable, while a native appimagetool does not understand that flag.
 run_tool() {
     local tool="$1"; shift
     local out
-    if ! out="$("$tool" --appimage-extract-and-run "$@" 2>&1)"; then
+    if out="$("$tool" "$@" 2>&1)"; then
         printf '%s\n' "$out"
-        echo "FATAL: ${tool} failed" >&2
-        exit 1
+        return 0
+    fi
+    if out="$("$tool" --appimage-extract-and-run "$@" 2>&1)"; then
+        printf '%s\n' "$out"
+        return 0
     fi
     printf '%s\n' "$out"
+    echo "FATAL: ${tool} failed" >&2
+    exit 1
 }
 
 cd "${HERE}/.."
-cargo build --release --locked --target-dir "${HERE}/target-appimage"
+cargo build --release --locked --target-dir "${TARGET_DIR}"
 
 rm -rf "${APPDIR}"
 mkdir -p "${APPDIR}/usr/bin" \
          "${APPDIR}/usr/share/applications" \
          "${APPDIR}/usr/share/metainfo" \
          "${APPDIR}/usr/share/icons/hicolor/scalable/apps"
-cp "${HERE}/target-appimage/release/${BIN}" "${APPDIR}/usr/bin/${BIN}"
+BINSRC="${TARGET_DIR}/release/${BIN}"
+if [ ! -x "${BINSRC}" ]; then
+    echo "FATAL: could not locate the ${BIN} binary at ${BINSRC}" >&2
+    exit 1
+fi
+cp "${BINSRC}" "${APPDIR}/usr/bin/${BIN}"
 
 # Desktop entry, appstream metadata and icon.
 cp resources/com.openware.Infinitty.desktop \
@@ -44,7 +57,7 @@ cp resources/com.openware.Infinitty.desktop \
 cp resources/com.openware.Infinitty.desktop \
    "${APPDIR}/com.openware.Infinitty.desktop"
 cp resources/com.openware.Infinitty.metainfo.xml \
-   "${APPDIR}/usr/share/metainfo/com.openware.Infinitty.metainfo.xml"
+   "${APPDIR}/usr/share/metainfo/com.openware.Infinitty.appdata.xml"
 cp icons/com.openware.Infinitty.svg \
    "${APPDIR}/usr/share/icons/hicolor/scalable/apps/com.openware.Infinitty.svg"
 cp icons/com.openware.Infinitty.svg "${APPDIR}/com.openware.Infinitty.svg"

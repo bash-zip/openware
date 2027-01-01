@@ -39,6 +39,11 @@ Part of [OpenWare](https://github.com/bash-zip/openware). MIT licensed.
   close buttons, HiDPI scaling, font zoom and fullscreen.
 - **Finished sessions:** when a shell exits, its exit status is shown in a card
   with a **Restart** button; pressing `Enter` restarts the tab as well.
+- **Terminal integration:** a standard desktop entry with the
+  `TerminalEmulator` category and `xdg-terminal-exec` argument keys, plus a
+  Linux terminal command line (`-e` / `--`, `--title`, `--working-directory`,
+  `--app-id`, `--hold`) so Infinitty works as a menu launcher, as `Infinitty`
+  in a shell, and as the system's default terminal.
 
 ## Requirements
 
@@ -67,22 +72,42 @@ cargo test --locked
 ```
 
 Tests cover the terminal screen model and parser, UI layout/selection/hit
-testing, and real PTY shell sessions (47 tests).
+testing, CLI parsing, and real PTY shell and command sessions (58 tests).
 
 ## Usage
 
 ```text
 Infinitty [OPTIONS]
+Infinitty [OPTIONS] -e COMMAND [ARG...]
+Infinitty [OPTIONS] -- COMMAND [ARG...]
 
-  -s, --shell <PATH>        Shell to run (default: $SHELL)
-      --cwd <PATH>          Working directory for new shells
-      --font-size <PX>      Initial font size in logical pixels (default: 15)
-      --screenshot <PATH>   Render the demo scene to a PNG and exit
-      --size <WxH>          Screenshot size in pixels (default: 1920x1200)
-      --scale <FACTOR>      Screenshot scale factor (default: 1.5)
-  -h, --help                Print help
-  -V, --version             Print version
+  -s, --shell <PATH>              Shell to run (default: $SHELL)
+  -d, --directory <PATH>          Working directory for new sessions
+      --working-directory <PATH>  Alias for --directory (xdg-terminal-exec)
+      --cwd <PATH>                Alias for --directory
+  -t, --title <TITLE>             Initial tab and window title
+      --app-id <ID>               Wayland app-id / X11 WM_CLASS
+                                  (default: com.openware.Infinitty)
+      --hold                      Keep the window open after a command exits
+  -e COMMAND [ARG...]             Run COMMAND instead of the shell (must be last)
+  -- COMMAND [ARG...]             Same as -e (xterm-style)
+      --font-size <PX>            Initial font size in logical pixels (default: 15)
+      --screenshot <PATH>         Render the demo scene to a PNG and exit
+      --size <WxH>                Screenshot size in pixels (default: 1920x1200)
+      --scale <FACTOR>            Screenshot scale factor (default: 1.5)
+  -h, --help                      Print help
+  -V, --version                   Print version
 ```
+
+A new window starts your login shell. With `-e` or `--`, the initial tab runs
+the given command directly in the PTY with its arguments preserved verbatim
+and without an interactive shell or login flag. In command mode the window
+closes when the command exits and Infinitty returns the command's exit status
+(launch failures exit with status 127); `--hold` keeps the tab and window open
+with the exit card instead, and pressing `Enter` restarts the same command.
+Tabs opened with `Ctrl+Shift+T` always start the normal shell. `--title`,
+`--working-directory` and `--app-id` set the initial title, starting directory
+and window identity.
 
 `--screenshot` is headless: it builds the same GPU renderer and scene as the
 interactive app, writes a PNG (default demo font size 11 logical px, matching
@@ -111,6 +136,27 @@ mouse reporting and make a local selection instead.
 
 ## Installation
 
+### One-line installer (AppImage, no root)
+
+The OpenWare installer downloads the latest `Infinitty-x86_64.AppImage` into
+`~/.local/bin/Infinitty`, installs its icon, and writes the
+`com.openware.Infinitty.desktop` menu entry:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/bash-zip/openware/main/install.sh | bash -s -- Infinitty
+```
+
+To also make Infinitty the preferred default terminal for `xdg-terminal-exec`
+(writes `~/.config/xdg-terminals.list`):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/bash-zip/openware/main/install.sh | bash -s -- --set-default-terminal
+```
+
+Most desktop environments also let you pick Infinitty directly under
+**Settings → Default Applications**. Make sure `~/.local/bin` is on your
+`PATH` to launch it as `Infinitty` from a shell.
+
 ### Arch Linux (PKGBUILD)
 
 ```bash
@@ -119,6 +165,10 @@ makepkg -si
 ```
 
 ### Any distribution (AppImage)
+
+Download `Infinitty-x86_64.AppImage` from the
+[Releases page](https://github.com/bash-zip/openware/releases) and run it, or
+build one locally:
 
 ```bash
 cd Infinitty/packaging
@@ -129,10 +179,35 @@ cd Infinitty/packaging
 The AppImage bundles the binary; it uses the host's Vulkan/GLES driver and
 X11/Wayland stack.
 
+### Debian and Flathub metadata
+
+`packaging/debian/` contains the `debhelper` metadata for `openware-infinitty`,
+and `packaging/flatpak/com.openware.Infinitty.json` plus the generated
+`cargo-sources.json` provide an offline-buildable Flatpak manifest. Install
+the `org.freedesktop.Sdk.Extension.rust-stable` extension matching the runtime
+branch before building the Flatpak.
+
 ### From source
 
 ```bash
 cargo install --path Infinitty --locked
+```
+
+## Terminal integration
+
+The installed desktop entry (`resources/com.openware.Infinitty.desktop`)
+advertises the `System;TerminalEmulator;` categories and the
+`xdg-terminal-exec` keys `X-TerminalArgExec=-e`, `X-TerminalArgDir=`,
+`X-TerminalArgTitle=`, `X-TerminalArgHold=` and `X-TerminalArgAppId=`. On
+Wayland the window sets `app_id` to `com.openware.Infinitty`; on X11 its
+`WM_CLASS` is `Infinitty` / `com.openware.Infinitty`, matching
+`StartupWMClass`. Command launchers and default-terminal selectors that follow
+the desktop-entry and xdg-terminal-exec conventions therefore discover
+Infinitty like any other terminal. You can also wire it into scripts:
+
+```bash
+Infinitty --title "Build" --working-directory=/path/to/project -e make -j4
+Infinitty --hold -- bash -c 'echo done; read -r'
 ```
 
 ## Wayland and X11

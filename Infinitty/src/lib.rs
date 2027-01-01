@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 pub mod app;
+pub mod cli;
 pub mod demo;
 pub mod input;
 pub mod perform;

@@ -1,0 +1,23 @@
+#!/usr/bin/make -f
+%:
+	dh $@
+
+# Keep Cargo's build output out of the source tree and install the binary,
+# desktop entry, AppStream metadata and icon directly into the package.
+export CARGO_TARGET_DIR=$(CURDIR)/debian/cargo-target
+
+override_dh_auto_build:
+	cargo build --release --locked
+
+override_dh_auto_test:
+	cargo test --locked
+
+override_dh_auto_install:
+	install -Dm755 $(CARGO_TARGET_DIR)/release/Infinitty debian/openware-infinitty/usr/bin/Infinitty
+	install -Dm644 resources/com.openware.Infinitty.desktop debian/openware-infinitty/usr/share/applications/com.openware.Infinitty.desktop
+	install -Dm644 resources/com.openware.Infinitty.metainfo.xml debian/openware-infinitty/usr/share/metainfo/com.openware.Infinitty.metainfo.xml
+	install -Dm644 icons/com.openware.Infinitty.svg debian/openware-infinitty/usr/share/icons/hicolor/scalable/apps/com.openware.Infinitty.svg
+
+override_dh_auto_clean:
+	cargo clean --target-dir $(CARGO_TARGET_DIR) || true
+	rm -rf $(CARGO_TARGET_DIR)

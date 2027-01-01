@@ -7,6 +7,7 @@ use crate::render::{self, Renderer};
 use crate::terminal::Terminal;
 use crate::ui::{self, CursorInfo, FrameInput, Hit, TabInfo};
 
+#[derive(Clone, Debug)]
 pub struct ScreenshotOptions {
     pub path: PathBuf,
     pub width: u32,

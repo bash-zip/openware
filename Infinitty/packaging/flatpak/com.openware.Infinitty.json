@@ -1,0 +1,48 @@
+{
+    "app-id": "com.openware.Infinitty",
+    "runtime": "org.freedesktop.Platform",
+    "runtime-version": "24.08",
+    "sdk": "org.freedesktop.Sdk",
+    "sdk-extensions": [
+        "org.freedesktop.Sdk.Extension.rust-stable"
+    ],
+    "command": "Infinitty",
+    "finish-args": [
+        "--share=ipc",
+        "--share=network",
+        "--socket=wayland",
+        "--socket=fallback-x11",
+        "--device=dri",
+        "--filesystem=host"
+    ],
+    "modules": [
+        {
+            "name": "Infinitty",
+            "buildsystem": "simple",
+            "build-options": {
+                "append-path": "/usr/lib/sdk/rust-stable/bin",
+                "env": {
+                    "CARGO_HOME": "/run/build/Infinitty/cargo",
+                    "CARGO_NET_OFFLINE": "true"
+                }
+            },
+            "build-commands": [
+                "cargo --offline fetch --locked --manifest-path openware/Infinitty/Cargo.toml --verbose",
+                "cargo build --offline --release --locked --manifest-path openware/Infinitty/Cargo.toml --target-dir target",
+                "install -Dm755 target/release/Infinitty /app/bin/Infinitty",
+                "install -Dm644 openware/Infinitty/resources/com.openware.Infinitty.desktop /app/share/applications/com.openware.Infinitty.desktop",
+                "install -Dm644 openware/Infinitty/resources/com.openware.Infinitty.metainfo.xml /app/share/metainfo/com.openware.Infinitty.metainfo.xml",
+                "install -Dm644 openware/Infinitty/icons/com.openware.Infinitty.svg /app/share/icons/hicolor/scalable/apps/com.openware.Infinitty.svg"
+            ],
+            "sources": [
+                {
+                    "type": "git",
+                    "url": "https://github.com/bash-zip/openware.git",
+                    "tag": "v1.2.2",
+                    "dest": "openware"
+                },
+                "cargo-sources.json"
+            ]
+        }
+    ]
+}

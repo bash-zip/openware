@@ -72,7 +72,45 @@ pub fn spawn(
         Some(s) if !s.trim().is_empty() => s.to_string(),
         _ => default_shell(),
     };
+    let mut args = Vec::new();
+    if is_login_shell(&shell_path) {
+        args.push("-l".to_string());
+    }
+    spawn_program(&shell_path, &args, cols, rows, cwd, on_event)
+}
 
+/// Spawn an arbitrary program and its arguments on a new PTY, without an
+/// intermediate shell. Used by the terminal-style `-e` / `--` invocation.
+pub fn spawn_command(
+    program: &str,
+    args: &[String],
+    cols: u16,
+    rows: u16,
+    cwd: Option<&Path>,
+    on_event: Arc<dyn Fn(PtyEvent) + Send + Sync>,
+) -> Result<PtySession, String> {
+    if program.trim().is_empty() {
+        return Err("command must not be empty".to_string());
+    }
+    spawn_program(program, args, cols, rows, cwd, on_event)
+}
+
+fn spawn_program(
+    program: &str,
+    args: &[String],
+    cols: u16,
+    rows: u16,
+    cwd: Option<&Path>,
+    on_event: Arc<dyn Fn(PtyEvent) + Send + Sync>,
+) -> Result<PtySession, String> {
+    if let Some(dir) = cwd {
+        if !dir.is_dir() {
+            return Err(format!(
+                "working directory does not exist or is not a directory: {}",
+                dir.display()
+            ));
+        }
+    }
     let pty_system = native_pty_system();
     let size = PtySize {
         rows: rows.max(1),
@@ -84,14 +122,12 @@ pub fn spawn(
         .openpty(size)
         .map_err(|e| format!("could not open a pseudo-terminal: {e}"))?;
 
-    let mut cmd = CommandBuilder::new(&shell_path);
-    if is_login_shell(&shell_path) {
-        cmd.arg("-l");
+    let mut cmd = CommandBuilder::new(program);
+    for arg in args {
+        cmd.arg(arg);
     }
     if let Some(dir) = cwd {
-        if dir.is_dir() {
-            cmd.cwd(dir);
-        }
+        cmd.cwd(dir);
     }
     cmd.env("TERM", "xterm-256color");
     cmd.env("COLORTERM", "truecolor");
@@ -105,7 +141,7 @@ pub fn spawn(
     let child = pair
         .slave
         .spawn_command(cmd)
-        .map_err(|e| format!("could not start {shell_path}: {e}"))?;
+        .map_err(|e| format!("could not start {program}: {e}"))?;
     // Release the slave side so the child owns the terminal; the master
     // reader will see EOF/EIO once the child exits.
     drop(pair.slave);
@@ -133,6 +169,7 @@ pub fn spawn(
         })
         .map_err(|e| format!("could not start PTY writer thread: {e}"))?;
 
+    let (reader_done_tx, reader_done_rx) = mpsc::channel::<()>();
     let data_cb = Arc::clone(&on_event);
     thread::Builder::new()
         .name("infinitty-pty-reader".into())
@@ -146,6 +183,7 @@ pub fn spawn(
                     Err(_) => break,
                 }
             }
+            let _ = reader_done_tx.send(());
         })
         .map_err(|e| format!("could not start PTY reader thread: {e}"))?;
 
@@ -158,6 +196,10 @@ pub fn spawn(
                 Ok(status) => (status.exit_code(), status.signal().map(|s| s.to_string())),
                 Err(_) => (1, None),
             };
+            // Drain output still buffered in the PTY before reporting the
+            // exit. Do not wait forever if a background descendant keeps the
+            // slave end open.
+            let _ = reader_done_rx.recv_timeout(std::time::Duration::from_millis(100));
             exit_cb(PtyEvent::Exit { code, signal });
         })
         .map_err(|e| format!("could not start PTY wait thread: {e}"))?;

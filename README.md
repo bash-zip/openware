@@ -20,8 +20,16 @@ curl -fsSL https://raw.githubusercontent.com/bash-zip/openware/main/install.sh |
 Install only specific apps (`bash install.sh Macro Imager`), uninstall
 (`bash install.sh --uninstall`), or download the AppImages directly from the
 [Releases page](https://github.com/bash-zip/openware/releases) — they run
-anywhere with a double-click. Prefer native packages? Flatpak, AUR and PPA
-options are described in each app's README and in the roadmap below.
+anywhere with a double-click. To install just the terminal and make it your
+preferred default terminal:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/bash-zip/openware/main/install.sh | bash -s -- Infinitty
+curl -fsSL https://raw.githubusercontent.com/bash-zip/openware/main/install.sh | bash -s -- --set-default-terminal
+```
+
+Prefer native packages? Flatpak, AUR and PPA options are described in each
+app's README and in the roadmap below.
 
 ## Applications
 

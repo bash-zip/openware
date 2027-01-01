@@ -16,12 +16,16 @@
       <li>Mouse selection, double/triple-click word and line selection, copy and paste</li>
       <li>Mouse reporting, bracketed paste, focus events and IME preedit</li>
       <li>HiDPI scaling, font zoom, fullscreen and custom shell/working directory</li>
+      <li>Run a command on launch with -e or --, with --hold and exit status reporting</li>
+      <li>Desktop entry with xdg-terminal-exec keys for use as the default terminal</li>
     </ul>
     <p>Fully offline; no telemetry. MIT licensed.</p>
   </description>
   <launchable type="desktop-id">com.openware.Infinitty.desktop</launchable>
   <url type="homepage">https://github.com/bash-zip/openware</url>
-  <developer_name>OpenWare</developer_name>
+  <developer id="com.openware">
+    <name>OpenWare</name>
+  </developer>
   <releases>
     <release version="1.0.0" date="2026-12-31">
       <description><p>Initial release.</p></description>

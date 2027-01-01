@@ -7,7 +7,12 @@ Exec=Infinitty
 TryExec=Infinitty
 Icon=com.openware.Infinitty
 Categories=System;TerminalEmulator;
-Keywords=terminal;console;shell;tabs;gpu;vulkan;rust;
+Keywords=terminal;console;shell;prompt;command;tabs;gpu;vulkan;rust;
 Terminal=false
 StartupNotify=true
-StartupWMClass=Infinitty
+StartupWMClass=com.openware.Infinitty
+X-TerminalArgExec=-e
+X-TerminalArgDir=--working-directory=
+X-TerminalArgTitle=--title=
+X-TerminalArgHold=--hold
+X-TerminalArgAppId=--app-id=

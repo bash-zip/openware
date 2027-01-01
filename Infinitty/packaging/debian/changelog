@@ -1,0 +1,6 @@
+openware-infinitty (1.0.0-1) unstable; urgency=medium
+
+  * Initial release: Infinitty 1.0, a GPU-accelerated tabbed terminal
+    emulator written in Rust.
+
+ -- OpenWare <bash-zip@users.noreply.github.com>  Fri, 01 Jan 2027 12:00:00 +0000

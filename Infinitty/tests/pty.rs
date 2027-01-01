@@ -125,3 +125,104 @@ fn shell_respects_terminal_environment() {
     });
     session.write(b"exit\r");
 }
+
+#[test]
+fn command_runs_with_argv_cwd_and_exit_code() {
+    let (tx, rx) = mpsc::channel::<PtyEvent>();
+    let cb_tx = Arc::clone(&Arc::new(tx));
+    let cwd = std::env::temp_dir();
+    let session = pty::spawn_command(
+        "/bin/sh",
+        &[
+            "-c".to_string(),
+            "printf 'cwd=%s|a=%s|b=%s\\n' \"$PWD\" \"$1\" \"$2\"; exit 9".to_string(),
+            "sh".to_string(),
+            "hello world".to_string(),
+            "--flag".to_string(),
+        ],
+        80,
+        24,
+        Some(&cwd),
+        Arc::new(move |event| {
+            let _ = cb_tx.send(event);
+        }),
+    )
+    .expect("spawn /bin/sh -c on a pty");
+
+    let mut term = Terminal::new(80, 24);
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let mut exit = None;
+    while exit.is_none() {
+        match rx.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
+            Ok(PtyEvent::Data(bytes)) => term.feed(&bytes),
+            Ok(PtyEvent::Exit { code, signal }) => exit = Some((code, signal)),
+            Err(_) => panic!("timed out waiting for the command to exit"),
+        }
+    }
+
+    assert!(screen_contains(&term, "cwd=/tmp|a=hello world|b=--flag"));
+    assert_eq!(exit.unwrap().0, 9);
+    assert!(session.child_pid().is_some());
+}
+
+#[test]
+fn command_spawn_failure_is_reported() {
+    let callback: Arc<dyn Fn(PtyEvent) + Send + Sync> = Arc::new(|_| {});
+    let result = pty::spawn_command(
+        "/definitely/not/a/real/program",
+        &[],
+        80,
+        24,
+        None,
+        callback,
+    );
+    assert!(result.is_err());
+}
+
+#[test]
+fn command_resolves_path_and_sets_terminal_environment() {
+    let (tx, rx) = mpsc::channel::<PtyEvent>();
+    let cb_tx = Arc::clone(&Arc::new(tx));
+    pty::spawn_command(
+        "sh",
+        &[
+            "-c".to_string(),
+            "printf 'path-ok T=%s P=%s V=%s\\n' \"$TERM\" \"$TERM_PROGRAM\" \"$TERM_PROGRAM_VERSION\"; exit 0"
+                .to_string(),
+        ],
+        80,
+        24,
+        None,
+        Arc::new(move |event| {
+            let _ = cb_tx.send(event);
+        }),
+    )
+    .expect("spawn a bare program name resolved through PATH");
+
+    let mut term = Terminal::new(80, 24);
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let mut exit = None;
+    while exit.is_none() {
+        match rx.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
+            Ok(PtyEvent::Data(bytes)) => term.feed(&bytes),
+            Ok(PtyEvent::Exit { code, signal }) => exit = Some((code, signal)),
+            Err(_) => panic!("timed out waiting for the command to exit"),
+        }
+    }
+    let version = env!("CARGO_PKG_VERSION");
+    assert!(screen_contains(
+        &term,
+        &format!("path-ok T=xterm-256color P=Infinitty V={version}")
+    ));
+    assert_eq!(exit.unwrap().0, 0);
+}
+
+#[test]
+fn invalid_working_directory_is_reported() {
+    let callback: Arc<dyn Fn(PtyEvent) + Send + Sync> = Arc::new(|_| {});
+    let missing = std::path::Path::new("/definitely/not/a/real/directory");
+    assert!(pty::spawn_command("/bin/sh", &[], 80, 24, Some(missing), callback).is_err());
+
+    let callback: Arc<dyn Fn(PtyEvent) + Send + Sync> = Arc::new(|_| {});
+    assert!(pty::spawn(Some("/bin/sh"), 80, 24, Some(missing), callback).is_err());
+}

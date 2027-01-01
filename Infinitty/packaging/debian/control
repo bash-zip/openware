@@ -1,0 +1,25 @@
+Source: openware-infinitty
+Section: x11
+Priority: optional
+Maintainer: OpenWare <bash-zip@users.noreply.github.com>
+Build-Depends: debhelper (>= 13), cargo, rustc
+Standards-Version: 4.6.2
+Homepage: https://github.com/bash-zip/openware
+
+Package: openware-infinitty
+Architecture: any
+Depends: ${shlibs:Depends}, ${misc:Depends}, libx11-6, libx11-xcb1, libxcursor1, libxext6, libxi6, libxinerama1, libxrandr2, libxkbcommon0, libxkbcommon-x11-0, libwayland-client0, libegl1, libgles2, libvulkan1
+Recommends: fonts-dejavu-core | fonts-liberation, xdg-terminal-exec
+Description: GPU-accelerated tabbed terminal emulator written in Rust
+ Infinitty is a Linux terminal emulator built on wgpu, winit and cosmic-text.
+ It renders its terminal grid and window chrome on the GPU and supports
+ multiple tabs with independent PTY shells, UTF-8, ANSI/256/truecolor
+ output, 8000 lines of scrollback, selection and clipboard, mouse
+ reporting, bracketed paste, IME input, HiDPI scaling, font zoom and
+ fullscreen.
+ .
+ It can run a shell or an explicit command (-e / --), sets the working
+ directory and title, and ships a desktop entry with the xdg-terminal-exec
+ argument keys so it can be selected as the system terminal emulator.
+ .
+ Works fully offline.

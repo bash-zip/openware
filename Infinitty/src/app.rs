@@ -10,7 +10,9 @@ use winit::dpi::{LogicalSize, PhysicalPosition, PhysicalSize, Position, Size};
 use winit::event::{ElementState, Ime, KeyEvent, MouseButton, MouseScrollDelta, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy};
 use winit::keyboard::{Key, KeyCode, ModifiersState, NamedKey, PhysicalKey};
-use winit::window::{CursorIcon, Fullscreen, Icon, ResizeDirection, Window, WindowId};
+use winit::window::{
+    CursorIcon, Fullscreen, Icon, ResizeDirection, Window, WindowAttributes, WindowId,
+};
 
 use crate::input;
 use crate::pty::{self, PtyEvent, PtySession};
@@ -26,6 +28,7 @@ const DEFAULT_WINDOW_W: f64 = 1120.0;
 const DEFAULT_WINDOW_H: f64 = 720.0;
 const MIN_WINDOW_W: f64 = 360.0;
 const MIN_WINDOW_H: f64 = 240.0;
+pub const DEFAULT_APP_ID: &str = "com.openware.Infinitty";
 
 /// Messages from the PTY threads and other background sources.
 #[derive(Debug)]
@@ -39,6 +42,10 @@ pub struct AppConfig {
     pub shell: Option<String>,
     pub cwd: Option<PathBuf>,
     pub font_size: f32,
+    pub title: Option<String>,
+    pub app_id: String,
+    pub command: Option<Vec<String>>,
+    pub hold: bool,
 }
 
 impl Default for AppConfig {
@@ -47,12 +54,18 @@ impl Default for AppConfig {
             shell: None,
             cwd: None,
             font_size: ui::FONT_SIZE_DEFAULT,
+            title: None,
+            app_id: DEFAULT_APP_ID.to_string(),
+            command: None,
+            hold: false,
         }
     }
 }
 
-/// Start the interactive emulator. Blocks until the window is closed.
-pub fn run(config: AppConfig) -> Result<(), String> {
+/// Start the interactive emulator. Blocks until the window is closed and
+/// returns the process exit status (the initial command's status in command
+/// mode, or 0 when the window is closed normally).
+pub fn run(config: AppConfig) -> Result<u8, String> {
     let event_loop = EventLoop::<UserEvent>::with_user_event()
         .build()
         .map_err(|e| format!("could not open a display: {e}"))?;
@@ -61,7 +74,8 @@ pub fn run(config: AppConfig) -> Result<(), String> {
     let mut app = App::new(config, proxy);
     event_loop
         .run_app(&mut app)
-        .map_err(|e| format!("event loop error: {e}"))
+        .map_err(|e| format!("event loop error: {e}"))?;
+    Ok(app.exit_code())
 }
 
 // ---------------------------------------------------------------------------
@@ -95,20 +109,28 @@ struct ExitNotice {
     code: u32,
     signal: Option<String>,
     failure: Option<String>,
+    is_command: bool,
 }
 
 impl ExitNotice {
-    fn failure(message: String) -> Self {
+    fn failure(message: String, is_command: bool) -> Self {
         Self {
             code: 1,
             signal: None,
             failure: Some(message),
+            is_command,
         }
     }
 
     fn title(&self) -> &'static str {
         if self.failure.is_some() {
-            "Could not start shell"
+            if self.is_command {
+                "Could not start command"
+            } else {
+                "Could not start shell"
+            }
+        } else if self.is_command {
+            "Command exited"
         } else {
             "Shell exited"
         }
@@ -127,11 +149,25 @@ impl ExitNotice {
     }
 }
 
+#[derive(Clone, Debug)]
+enum SpawnSpec {
+    Shell,
+    Command { program: String, args: Vec<String> },
+}
+
+impl SpawnSpec {
+    fn is_command(&self) -> bool {
+        matches!(self, Self::Command { .. })
+    }
+}
+
 struct Tab {
     id: u64,
     terminal: Terminal,
     pty: Option<PtySession>,
     default_title: String,
+    spec: SpawnSpec,
+    close_on_exit: bool,
     scroll_offset: usize,
     selection: Option<Selection>,
     exit: Option<ExitNotice>,
@@ -161,6 +197,19 @@ fn title_for_shell(shell: Option<&str>) -> String {
         .unwrap_or("shell");
     if base.is_empty() {
         "shell".to_string()
+    } else {
+        base.to_string()
+    }
+}
+
+fn title_for_program(program: &str) -> String {
+    let base = std::path::Path::new(program)
+        .file_name()
+        .and_then(|s| s.to_str())
+        .unwrap_or(program)
+        .trim();
+    if base.is_empty() {
+        "command".to_string()
     } else {
         base.to_string()
     }
@@ -222,6 +271,7 @@ pub struct App {
     clipboard: Option<arboard::Clipboard>,
     window_title: String,
     fullscreen: bool,
+    exit_code: u8,
 }
 
 impl App {
@@ -252,7 +302,12 @@ impl App {
             clipboard: None,
             window_title: String::new(),
             fullscreen: false,
+            exit_code: 0,
         }
+    }
+
+    pub fn exit_code(&self) -> u8 {
+        self.exit_code
     }
 
     fn reset_blink(&mut self) {
@@ -276,6 +331,7 @@ impl App {
             .with_decorations(false)
             .with_transparent(false)
             .with_window_icon(make_icon());
+        let attributes = apply_app_id(attributes, &self.config.app_id);
         let window = Arc::new(
             event_loop
                 .create_window(attributes)
@@ -533,7 +589,13 @@ impl App {
 
     // ------------------------------------------------------------------- tabs
 
-    fn spawn_for(&self, tab_id: u64, cols: usize, rows: usize) -> Result<PtySession, String> {
+    fn spawn_for(
+        &self,
+        spec: &SpawnSpec,
+        tab_id: u64,
+        cols: usize,
+        rows: usize,
+    ) -> Result<PtySession, String> {
         let proxy = self.proxy.clone();
         let proxy = Arc::new(Mutex::new(proxy));
         let callback = Arc::new(move |event: PtyEvent| {
@@ -543,30 +605,91 @@ impl App {
         });
         let cols = cols.clamp(2, u16::MAX as usize) as u16;
         let rows = rows.clamp(1, u16::MAX as usize) as u16;
-        pty::spawn(
-            self.config.shell.as_deref(),
-            cols,
-            rows,
-            self.config.cwd.as_deref(),
-            callback,
-        )
+        match spec {
+            SpawnSpec::Shell => pty::spawn(
+                self.config.shell.as_deref(),
+                cols,
+                rows,
+                self.config.cwd.as_deref(),
+                callback,
+            ),
+            SpawnSpec::Command { program, args } => pty::spawn_command(
+                program,
+                args,
+                cols,
+                rows,
+                self.config.cwd.as_deref(),
+                callback,
+            ),
+        }
     }
 
-    fn new_tab(&mut self, _event_loop: &ActiveEventLoop) {
+    fn new_tab(&mut self, event_loop: &ActiveEventLoop) {
+        let default_title = title_for_shell(self.config.shell.as_deref());
+        self.open_tab(event_loop, SpawnSpec::Shell, default_title, false);
+    }
+
+    fn open_initial_tab(&mut self, event_loop: &ActiveEventLoop) {
+        let shell_title = self
+            .config
+            .title
+            .clone()
+            .unwrap_or_else(|| title_for_shell(self.config.shell.as_deref()));
+        let (spec, default_title, close_on_exit) = match &self.config.command {
+            Some(command) => match command.split_first() {
+                Some((program, args)) => {
+                    let default_title = self
+                        .config
+                        .title
+                        .clone()
+                        .unwrap_or_else(|| title_for_program(program));
+                    (
+                        SpawnSpec::Command {
+                            program: program.clone(),
+                            args: args.to_vec(),
+                        },
+                        default_title,
+                        !self.config.hold,
+                    )
+                }
+                None => (SpawnSpec::Shell, shell_title, false),
+            },
+            None => (SpawnSpec::Shell, shell_title, false),
+        };
+        self.open_tab(event_loop, spec, default_title, close_on_exit);
+    }
+
+    fn open_tab(
+        &mut self,
+        event_loop: &ActiveEventLoop,
+        spec: SpawnSpec,
+        default_title: String,
+        close_on_exit: bool,
+    ) {
         let Some(layout) = self.layout.as_ref() else {
             return;
         };
         let (cols, rows) = (layout.cols, layout.rows);
         let id = self.next_tab_id;
         self.next_tab_id += 1;
-        let default_title = title_for_shell(self.config.shell.as_deref());
+        let is_command = spec.is_command();
         let mut terminal = Terminal::new(cols, rows);
-        let (pty, exit) = match self.spawn_for(id, cols, rows) {
+        let (pty, exit) = match self.spawn_for(&spec, id, cols, rows) {
             Ok(session) => (Some(session), None),
             Err(err) => {
-                terminal
-                    .feed(format!("\x1b[31mCould not start shell: {err}\x1b[0m\r\n").as_bytes());
-                (None, Some(ExitNotice::failure(err)))
+                if close_on_exit {
+                    eprintln!("Infinitty: {err}");
+                    self.exit_code = 127;
+                    event_loop.exit();
+                    return;
+                }
+                let label = if is_command {
+                    "Could not start command"
+                } else {
+                    "Could not start shell"
+                };
+                terminal.feed(format!("\x1b[31m{label}: {err}\x1b[0m\r\n").as_bytes());
+                (None, Some(ExitNotice::failure(err, is_command)))
             }
         };
         self.tabs.push(Tab {
@@ -574,6 +697,8 @@ impl App {
             terminal,
             pty,
             default_title,
+            spec,
+            close_on_exit,
             scroll_offset: 0,
             selection: None,
             exit,
@@ -676,24 +801,31 @@ impl App {
         if let Some(old) = self.tabs[idx].pty.take() {
             old.kill();
         }
+        let spec = self.tabs[idx].spec.clone();
+        let close_on_exit = self.tabs[idx].close_on_exit;
+        let is_command = spec.is_command();
         let id = self.next_tab_id;
         self.next_tab_id += 1;
         let mut terminal = Terminal::new(cols, rows);
-        let (pty, exit) = match self.spawn_for(id, cols, rows) {
+        let (pty, exit) = match self.spawn_for(&spec, id, cols, rows) {
             Ok(session) => (Some(session), None),
             Err(err) => {
-                terminal
-                    .feed(format!("\x1b[31mCould not start shell: {err}\x1b[0m\r\n").as_bytes());
-                (None, Some(ExitNotice::failure(err)))
+                let label = if is_command {
+                    "Could not start command"
+                } else {
+                    "Could not start shell"
+                };
+                terminal.feed(format!("\x1b[31m{label}: {err}\x1b[0m\r\n").as_bytes());
+                (None, Some(ExitNotice::failure(err, is_command)))
             }
         };
-        let default_title = title_for_shell(self.config.shell.as_deref());
         let tab = &mut self.tabs[idx];
         tab.id = id;
         tab.terminal = terminal;
         tab.pty = pty;
         tab.exit = exit;
-        tab.default_title = default_title;
+        tab.spec = spec;
+        tab.close_on_exit = close_on_exit;
         tab.scroll_offset = 0;
         tab.selection = None;
         tab.bell = false;
@@ -755,18 +887,35 @@ impl App {
         self.request_redraw();
     }
 
-    fn on_pty_exit(&mut self, tab_id: u64, code: u32, signal: Option<String>) {
+    fn on_pty_exit(
+        &mut self,
+        event_loop: &ActiveEventLoop,
+        tab_id: u64,
+        code: u32,
+        signal: Option<String>,
+    ) {
         let Some(idx) = self.tabs.iter().position(|t| t.id == tab_id) else {
             return;
         };
+        if self.tabs[idx].close_on_exit {
+            if self.tabs.len() <= 1 {
+                self.exit_code = (code & 0xff) as u8;
+                self.request_close(event_loop);
+            } else {
+                self.close_tab(idx, event_loop);
+            }
+            return;
+        }
         let active_idx = self.active;
         {
             let tab = &mut self.tabs[idx];
             tab.pty = None;
+            let is_command = tab.spec.is_command();
             tab.exit = Some(ExitNotice {
                 code,
                 signal,
                 failure: None,
+                is_command,
             });
             tab.scroll_offset = 0;
             tab.preedit.clear();
@@ -1639,6 +1788,20 @@ fn resize_direction(layout: &Layout, x: f32, y: f32) -> Option<ResizeDirection> 
     }
 }
 
+/// Set both the Wayland app-id and the X11 WM_CLASS (instance + class) so
+/// desktop launchers and window managers associate the window with
+/// `com.openware.Infinitty.desktop`.
+#[cfg(target_os = "linux")]
+fn apply_app_id(attributes: WindowAttributes, app_id: &str) -> WindowAttributes {
+    use winit::platform::x11::WindowAttributesExtX11;
+    attributes.with_name(app_id, "Infinitty")
+}
+
+#[cfg(not(target_os = "linux"))]
+fn apply_app_id(attributes: WindowAttributes, _app_id: &str) -> WindowAttributes {
+    attributes
+}
+
 /// Draw a small Arch-blue rounded-square terminal icon in memory.
 fn make_icon() -> Option<Icon> {
     const N: usize = 64;
@@ -1700,7 +1863,7 @@ impl ApplicationHandler<UserEvent> for App {
                 self.focused = true;
                 self.reset_blink();
                 self.relayout();
-                self.new_tab(event_loop);
+                self.open_initial_tab(event_loop);
             }
             Err(err) => {
                 eprintln!("Infinitty: {err}");
@@ -1771,11 +1934,13 @@ impl ApplicationHandler<UserEvent> for App {
         }
     }
 
-    fn user_event(&mut self, _event_loop: &ActiveEventLoop, event: UserEvent) {
+    fn user_event(&mut self, event_loop: &ActiveEventLoop, event: UserEvent) {
         match event {
             UserEvent::Pty { tab_id, event } => match event {
                 PtyEvent::Data(bytes) => self.on_pty_data(tab_id, bytes),
-                PtyEvent::Exit { code, signal } => self.on_pty_exit(tab_id, code, signal),
+                PtyEvent::Exit { code, signal } => {
+                    self.on_pty_exit(event_loop, tab_id, code, signal)
+                }
             },
         }
     }
