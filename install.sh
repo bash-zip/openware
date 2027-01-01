@@ -201,6 +201,11 @@ main() {
   case " ${requested[*]} " in
     *" Infinitty "*) echo "Tip: run 'bash install.sh --set-default-terminal' to make Infinitty your preferred terminal." ;;
   esac
+  if command -v ldconfig >/dev/null 2>&1 && ! ldconfig -p 2>/dev/null | grep -F 'libfuse.so.2' >/dev/null; then
+    echo "Note: AppImages need FUSE 2 to run directly (package 'fuse2' on Arch,"
+    echo "      'libfuse2'/'libfuse2t64' on Debian/Ubuntu). Without FUSE, run"
+    echo "      with APPIMAGE_EXTRACT_AND_RUN=1 or use a native package."
+  fi
   echo "Tip: re-run this installer any time to update."
 }
 

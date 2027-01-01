@@ -177,7 +177,9 @@ cd Infinitty/packaging
 ```
 
 The AppImage bundles the binary; it uses the host's Vulkan/GLES driver and
-X11/Wayland stack.
+X11/Wayland stack. It needs FUSE 2 to run (`fuse2` on Arch,
+`libfuse2`/`libfuse2t64` on Debian/Ubuntu). If FUSE is unavailable, launch the
+AppImage with `APPIMAGE_EXTRACT_AND_RUN=1`.
 
 ### Debian and Flathub metadata
 
