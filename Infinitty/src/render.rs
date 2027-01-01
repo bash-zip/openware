@@ -7,6 +7,7 @@ use std::hash::{Hash, Hasher};
 use std::path::Path;
 use std::sync::mpsc;
 
+use crate::theme::{self, GlassMode, ThemeId};
 use bytemuck::{Pod, Zeroable};
 use glyphon::{
     Attrs, Buffer, Cache, Color as TextColor, Family, FontSystem, Metrics, Resolution, Shaping,
@@ -155,11 +156,24 @@ pub struct Label {
     pub clip: [i32; 4],
 }
 
+#[derive(Clone, Debug)]
+pub struct ImageQuad {
+    pub rect: [f32; 4],
+    /// Texture coordinates `[u0, v0, u1, v1]`.
+    pub uv: [f32; 4],
+    /// Multiplicative tint `[r, g, b, a]` in `0..=1`.
+    pub tint: [f32; 4],
+    pub radius: f32,
+}
+
 #[derive(Default, Debug)]
 pub struct Scene {
     pub rects: Vec<Rect>,
+    pub images: Vec<ImageQuad>,
     pub rows: Vec<RowSpec>,
     pub labels: Vec<Label>,
+    pub theme: ThemeId,
+    pub glass: GlassMode,
 }
 
 impl Scene {
@@ -196,10 +210,25 @@ struct GpuRect {
 
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Pod, Zeroable)]
+struct GpuImage {
+    rect: [f32; 4],
+    uv: [f32; 4],
+    tint: [f32; 4],
+    radius: f32,
+    _pad: [f32; 3],
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Pod, Zeroable)]
 struct Globals {
     size: [f32; 2],
     top: f32,
-    _pad: f32,
+    alpha: f32,
+    grain: f32,
+    _pad0: f32,
+    _pad1: f32,
+    _pad2: f32,
+    stops: [[f32; 4]; 4],
 }
 
 const RECT_ATTRS: [wgpu::VertexAttribute; 5] = wgpu::vertex_attr_array![
@@ -210,11 +239,23 @@ const RECT_ATTRS: [wgpu::VertexAttribute; 5] = wgpu::vertex_attr_array![
     4 => Float32
 ];
 
+const IMAGE_ATTRS: [wgpu::VertexAttribute; 4] = wgpu::vertex_attr_array![
+    0 => Float32x4,
+    1 => Float32x4,
+    2 => Float32x4,
+    3 => Float32
+];
+
 const GRADIENT_WGSL: &str = r#"
 struct Globals {
     size: vec2<f32>,
     top: f32,
-    _pad: f32,
+    alpha: f32,
+    grain: f32,
+    _pad0: f32,
+    _pad1: f32,
+    _pad2: f32,
+    stops: array<vec4<f32>, 4>,
 };
 @group(0) @binding(0) var<uniform> globals: Globals;
 
@@ -235,24 +276,32 @@ fn vs_main(@builtin(vertex_index) idx: u32) -> VsOut {
     return out;
 }
 
-fn gradient(t: f32) -> vec4<f32> {
-    // #272b2f -> #242528 -> #0b0c0f -> #020202, sampled from the reference.
-    let c0 = vec3<f32>(0.15294118, 0.16862745, 0.18431373);
-    let c1 = vec3<f32>(0.14117647, 0.14509804, 0.15686275);
-    let c2 = vec3<f32>(0.04313725, 0.04705882, 0.05882353);
-    let c3 = vec3<f32>(0.00784314, 0.00784314, 0.00784314);
-    if (t < 0.34) {
-        return vec4<f32>(mix(c0, c1, clamp(t / 0.34, 0.0, 1.0)), 1.0);
+fn gradient(t: f32) -> vec3<f32> {
+    let s0 = globals.stops[0];
+    let s1 = globals.stops[1];
+    let s2 = globals.stops[2];
+    let s3 = globals.stops[3];
+    if (t < s1.x) {
+        return mix(s0.yzw, s1.yzw, clamp((t - s0.x) / max(s1.x - s0.x, 0.001), 0.0, 1.0));
     }
-    if (t < 0.72) {
-        return vec4<f32>(mix(c1, c2, clamp((t - 0.34) / 0.38, 0.0, 1.0)), 1.0);
+    if (t < s2.x) {
+        return mix(s1.yzw, s2.yzw, clamp((t - s1.x) / max(s2.x - s1.x, 0.001), 0.0, 1.0));
     }
-    return vec4<f32>(mix(c2, c3, clamp((t - 0.72) / 0.28, 0.0, 1.0)), 1.0);
+    return mix(s2.yzw, s3.yzw, clamp((t - s2.x) / max(s3.x - s2.x, 0.001), 0.0, 1.0));
+}
+
+fn hash(px: vec2<f32>) -> f32 {
+    return fract(sin(dot(px, vec2<f32>(12.9898, 78.233))) * 43758.5453);
 }
 
 @fragment
 fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
-    return gradient(clamp(in.t, 0.0, 1.0));
+    var c = gradient(clamp(in.t, 0.0, 1.0));
+    if (globals.grain > 0.0) {
+        c = clamp(c + (hash(floor(in.pos.xy)) - 0.5) * globals.grain, vec3<f32>(0.0), vec3<f32>(1.0));
+    }
+    let a = globals.alpha;
+    return vec4<f32>(c * a, a);
 }
 "#;
 
@@ -260,7 +309,12 @@ const RECT_WGSL: &str = r#"
 struct Globals {
     size: vec2<f32>,
     top: f32,
-    _pad: f32,
+    alpha: f32,
+    grain: f32,
+    _pad0: f32,
+    _pad1: f32,
+    _pad2: f32,
+    stops: array<vec4<f32>, 4>,
 };
 @group(0) @binding(0) var<uniform> globals: Globals;
 
@@ -328,7 +382,82 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     if (alpha <= 0.002) {
         discard;
     }
-    return vec4<f32>(in.color.rgb, alpha);
+    return vec4<f32>(in.color.rgb * alpha, alpha);
+}
+"#;
+
+const IMAGE_WGSL: &str = r#"
+struct Globals {
+    size: vec2<f32>,
+    top: f32,
+    alpha: f32,
+    grain: f32,
+    _pad0: f32,
+    _pad1: f32,
+    _pad2: f32,
+    stops: array<vec4<f32>, 4>,
+};
+@group(0) @binding(0) var<uniform> globals: Globals;
+@group(0) @binding(1) var atlas_tex: texture_2d<f32>;
+@group(0) @binding(2) var atlas_sampler: sampler;
+
+struct ImageIn {
+    @location(0) rect: vec4<f32>,
+    @location(1) uv: vec4<f32>,
+    @location(2) tint: vec4<f32>,
+    @location(3) radius: f32,
+};
+
+struct VsOut {
+    @builtin(position) pos: vec4<f32>,
+    @location(0) local: vec2<f32>,
+    @location(1) size: vec2<f32>,
+    @location(2) uv: vec2<f32>,
+    @location(3) tint: vec4<f32>,
+    @location(4) radius: f32,
+};
+
+@vertex
+fn vs_main(@builtin(vertex_index) vi: u32, inst: ImageIn) -> VsOut {
+    var corners = array<vec2<f32>, 6>(
+        vec2<f32>(0.0, 0.0), vec2<f32>(1.0, 0.0), vec2<f32>(0.0, 1.0),
+        vec2<f32>(0.0, 1.0), vec2<f32>(1.0, 0.0), vec2<f32>(1.0, 1.0),
+    );
+    let c = corners[vi];
+    let px = inst.rect.xy + c * inst.rect.zw;
+    let ndc = vec2<f32>(
+        px.x / max(globals.size.x, 1.0) * 2.0 - 1.0,
+        1.0 - px.y / max(globals.size.y, 1.0) * 2.0,
+    );
+    var out: VsOut;
+    out.pos = vec4<f32>(ndc, 0.0, 1.0);
+    out.local = c * inst.rect.zw;
+    out.size = inst.rect.zw;
+    out.uv = mix(inst.uv.xy, inst.uv.zw, c);
+    out.tint = inst.tint;
+    out.radius = inst.radius;
+    return out;
+}
+
+fn sd_round_box(p: vec2<f32>, half: vec2<f32>, r: f32) -> f32 {
+    let q = abs(p) - half + vec2<f32>(r, r);
+    return length(max(q, vec2<f32>(0.0))) + min(max(q.x, q.y), 0.0) - r;
+}
+
+@fragment
+fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
+    let p = in.local - in.size * 0.5;
+    let half = in.size * 0.5;
+    let r = min(in.radius, min(half.x, half.y));
+    let d = sd_round_box(p, half, r);
+    let coverage = 1.0 - smoothstep(-0.75, 0.75, d);
+    let tex = textureSampleLevel(atlas_tex, atlas_sampler, in.uv, 0.0);
+    let alpha = tex.a * in.tint.a * coverage;
+    if (alpha <= 0.002) {
+        discard;
+    }
+    let rgb = tex.rgb * in.tint.rgb;
+    return vec4<f32>(rgb * alpha, alpha);
 }
 "#;
 
@@ -351,6 +480,10 @@ pub struct Renderer {
     globals_buffer: wgpu::Buffer,
     rect_buffer: wgpu::Buffer,
     rect_capacity: usize,
+    image_pipeline: RenderPipeline,
+    image_bind_group: BindGroup,
+    image_buffer: wgpu::Buffer,
+    image_capacity: usize,
 
     font_system: FontSystem,
     swash_cache: SwashCache,
@@ -376,13 +509,17 @@ impl Renderer {
             label: Some("infinitty rect shader"),
             source: wgpu::ShaderSource::Wgsl(RECT_WGSL.into()),
         });
+        let image_module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("infinitty image shader"),
+            source: wgpu::ShaderSource::Wgsl(IMAGE_WGSL.into()),
+        });
 
         let globals_layout: BindGroupLayout =
             device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
                 label: Some("infinitty rect globals layout"),
                 entries: &[wgpu::BindGroupLayoutEntry {
                     binding: 0,
-                    visibility: wgpu::ShaderStages::VERTEX,
+                    visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
                     ty: wgpu::BindingType::Buffer {
                         ty: wgpu::BufferBindingType::Uniform,
                         has_dynamic_offset: false,
@@ -449,7 +586,73 @@ impl Renderer {
                 compilation_options: PipelineCompilationOptions::default(),
                 targets: &[Some(ColorTargetState {
                     format,
-                    blend: Some(BlendState::ALPHA_BLENDING),
+                    blend: Some(BlendState::PREMULTIPLIED_ALPHA_BLENDING),
+                    write_mask: ColorWrites::ALL,
+                })],
+            }),
+            primitive: PrimitiveState::default(),
+            depth_stencil: None,
+            multisample: MultisampleState::default(),
+            multiview: None,
+            cache: None,
+        });
+
+        let image_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("infinitty image layout"),
+            entries: &[
+                wgpu::BindGroupLayoutEntry {
+                    binding: 0,
+                    visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
+                    ty: wgpu::BindingType::Buffer {
+                        ty: wgpu::BufferBindingType::Uniform,
+                        has_dynamic_offset: false,
+                        min_binding_size: None,
+                    },
+                    count: None,
+                },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 1,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Texture {
+                        sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                        view_dimension: wgpu::TextureViewDimension::D2,
+                        multisampled: false,
+                    },
+                    count: None,
+                },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 2,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                    count: None,
+                },
+            ],
+        });
+        let image_pipeline_layout = device.create_pipeline_layout(&PipelineLayoutDescriptor {
+            label: Some("infinitty image pipeline layout"),
+            bind_group_layouts: &[&image_layout],
+            push_constant_ranges: &[],
+        });
+        let image_pipeline = device.create_render_pipeline(&RenderPipelineDescriptor {
+            label: Some("infinitty image pipeline"),
+            layout: Some(&image_pipeline_layout),
+            vertex: VertexState {
+                module: &image_module,
+                entry_point: Some("vs_main"),
+                compilation_options: PipelineCompilationOptions::default(),
+                buffers: &[wgpu::VertexBufferLayout {
+                    array_stride: std::mem::size_of::<GpuImage>() as BufferAddress,
+                    step_mode: wgpu::VertexStepMode::Instance,
+                    attributes: &IMAGE_ATTRS,
+                }],
+            },
+            fragment: Some(FragmentState {
+                module: &image_module,
+                entry_point: Some("fs_main"),
+                compilation_options: PipelineCompilationOptions::default(),
+                targets: &[Some(ColorTargetState {
+                    format,
+                    blend: Some(BlendState::PREMULTIPLIED_ALPHA_BLENDING),
                     write_mask: ColorWrites::ALL,
                 })],
             }),
@@ -474,11 +677,46 @@ impl Renderer {
                 resource: globals_buffer.as_entire_binding(),
             }],
         });
+        let atlas_view = build_icon_atlas(&device, &queue);
+        let image_sampler = device.create_sampler(&wgpu::SamplerDescriptor {
+            label: Some("infinitty icon sampler"),
+            address_mode_u: wgpu::AddressMode::ClampToEdge,
+            address_mode_v: wgpu::AddressMode::ClampToEdge,
+            address_mode_w: wgpu::AddressMode::ClampToEdge,
+            mag_filter: wgpu::FilterMode::Linear,
+            min_filter: wgpu::FilterMode::Linear,
+            mipmap_filter: wgpu::FilterMode::Nearest,
+            ..Default::default()
+        });
+        let image_bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("infinitty image bind group"),
+            layout: &image_layout,
+            entries: &[
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: globals_buffer.as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: wgpu::BindingResource::TextureView(&atlas_view),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 2,
+                    resource: wgpu::BindingResource::Sampler(&image_sampler),
+                },
+            ],
+        });
 
         let initial_capacity = 256usize;
         let rect_buffer = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("infinitty rect instances"),
             size: (initial_capacity * std::mem::size_of::<GpuRect>()) as u64,
+            usage: BufferUsages::VERTEX | BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        let image_buffer = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("infinitty image instances"),
+            size: (64 * std::mem::size_of::<GpuImage>()) as u64,
             usage: BufferUsages::VERTEX | BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
@@ -504,6 +742,10 @@ impl Renderer {
             globals_buffer,
             rect_buffer,
             rect_capacity: initial_capacity,
+            image_pipeline,
+            image_bind_group,
+            image_buffer,
+            image_capacity: 64,
             font_system,
             swash_cache,
             _cache: cache,
@@ -585,11 +827,27 @@ impl Renderer {
             return;
         }
 
-        // Update global pixel dimensions.
+        // Update global dimensions, palette gradient stops and glass settings.
+        let palette = scene.theme.palette();
+        let glass = scene.glass;
+        let stops = std::array::from_fn(|i| {
+            let (pos, rgb) = palette.gradient[i];
+            [
+                pos,
+                rgb[0] as f32 / 255.0,
+                rgb[1] as f32 / 255.0,
+                rgb[2] as f32 / 255.0,
+            ]
+        });
         let globals = Globals {
             size: [width as f32, height as f32],
             top: top.min(height as f32),
-            _pad: 0.0,
+            alpha: glass.alpha(),
+            grain: glass.grain(),
+            _pad0: 0.0,
+            _pad1: 0.0,
+            _pad2: 0.0,
+            stops,
         };
         self.queue
             .write_buffer(&self.globals_buffer, 0, bytemuck::bytes_of(&globals));
@@ -625,6 +883,34 @@ impl Renderer {
         if !gpu_rects.is_empty() {
             self.queue
                 .write_buffer(&self.rect_buffer, 0, bytemuck::cast_slice(&gpu_rects));
+        }
+
+        // Upload image quads (icons), growing the buffer when needed.
+        let gpu_images: Vec<GpuImage> = scene
+            .images
+            .iter()
+            .filter(|q| q.rect[2] > 0.0 && q.rect[3] > 0.0 && q.tint[3] > 0.0)
+            .map(|q| GpuImage {
+                rect: q.rect,
+                uv: q.uv,
+                tint: q.tint,
+                radius: q.radius,
+                _pad: [0.0; 3],
+            })
+            .collect();
+        if gpu_images.len() > self.image_capacity {
+            let cap = gpu_images.len().next_power_of_two().max(64);
+            self.image_buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("infinitty image instances"),
+                size: (cap * std::mem::size_of::<GpuImage>()) as u64,
+                usage: BufferUsages::VERTEX | BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            });
+            self.image_capacity = cap;
+        }
+        if !gpu_images.is_empty() {
+            self.queue
+                .write_buffer(&self.image_buffer, 0, bytemuck::cast_slice(&gpu_images));
         }
 
         self.update_row_buffers(scene);
@@ -730,6 +1016,10 @@ impl Renderer {
                 rect_bind_group,
                 rect_buffer,
                 rect_capacity,
+                image_pipeline,
+                image_bind_group,
+                image_buffer,
+                image_capacity,
                 viewport,
                 atlas,
                 text_renderer,
@@ -742,7 +1032,12 @@ impl Renderer {
                     view,
                     resolve_target: None,
                     ops: Operations {
-                        load: LoadOp::Clear(wgpu::Color::BLACK),
+                        load: LoadOp::Clear(wgpu::Color {
+                            r: 0.0,
+                            g: 0.0,
+                            b: 0.0,
+                            a: 0.0,
+                        }),
                         store: StoreOp::Store,
                     },
                 })],
@@ -764,7 +1059,16 @@ impl Renderer {
                 pass.draw(0..6, 0..count as u32);
             }
 
-            // 3. Text.
+            // 3. Images (icons from the embedded atlas).
+            let image_count = gpu_images.len().min(*image_capacity);
+            if image_count > 0 {
+                pass.set_bind_group(0, &*image_bind_group, &[]);
+                pass.set_pipeline(image_pipeline);
+                pass.set_vertex_buffer(0, image_buffer.slice(..));
+                pass.draw(0..6, 0..image_count as u32);
+            }
+
+            // 4. Text.
             if prepared {
                 let _ = text_renderer.render(atlas, viewport, &mut pass);
             }
@@ -899,9 +1203,26 @@ impl Renderer {
 
         let data = slice.get_mapped_range();
         let mut out = Vec::with_capacity((unpadded * height) as usize);
+        let alpha = scene.glass.alpha();
+        let bg = scene.theme.palette().background;
         for row in 0..height as usize {
             let start = row * padded as usize;
-            out.extend_from_slice(&data[start..start + unpadded as usize]);
+            let line = &data[start..start + unpadded as usize];
+            if alpha >= 0.999 {
+                out.extend_from_slice(line);
+            } else {
+                // Composite premultiplied translucency over the opaque backdrop
+                // so saved screenshots look like they would on a solid desktop.
+                for px in line.as_chunks::<4>().0 {
+                    let a = px[3] as f32 / 255.0;
+                    let inv = 1.0 - a;
+                    for c in 0..3 {
+                        let v = px[c] as f32 + bg[c] as f32 * inv;
+                        out.push(v.round().clamp(0.0, 255.0) as u8);
+                    }
+                    out.push(255);
+                }
+            }
         }
         drop(data);
         readback.unmap();
@@ -1116,13 +1437,80 @@ pub fn choose_surface_format(caps: &wgpu::SurfaceCapabilities) -> TextureFormat 
         .unwrap_or(caps.formats[0])
 }
 
+/// Decodes every embedded icon into one RGBA8 atlas texture (4x3 cells).
+fn build_icon_atlas(device: &Device, queue: &Queue) -> TextureView {
+    let width = theme::ICON_ATLAS_WIDTH as usize;
+    let height = theme::ICON_ATLAS_HEIGHT as usize;
+    let cell = theme::ICON_ATLAS_CELL as usize;
+    let stride = width * 4;
+    let mut pixels = vec![0u8; stride * height];
+    for icon in theme::AppIcon::ALL {
+        let Some(index) = icon.atlas_index() else {
+            continue;
+        };
+        let row = index / theme::ICON_ATLAS_COLS;
+        if row >= theme::ICON_ATLAS_ROWS {
+            continue;
+        }
+        let Ok(rgba) = theme::decode_icon_rgba(icon, theme::ICON_ATLAS_CELL) else {
+            continue;
+        };
+        let ox = (index % theme::ICON_ATLAS_COLS) * cell;
+        let oy = row * cell;
+        for y in 0..cell {
+            let src = &rgba[y * cell * 4..(y + 1) * cell * 4];
+            let dst = (oy + y) * stride + ox * 4;
+            pixels[dst..dst + cell * 4].copy_from_slice(src);
+        }
+    }
+    let texture = device.create_texture(&TextureDescriptor {
+        label: Some("infinitty icon atlas"),
+        size: Extent3d {
+            width: theme::ICON_ATLAS_WIDTH,
+            height: theme::ICON_ATLAS_HEIGHT,
+            depth_or_array_layers: 1,
+        },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: TextureDimension::D2,
+        format: TextureFormat::Rgba8Unorm,
+        usage: TextureUsages::TEXTURE_BINDING | TextureUsages::COPY_DST,
+        view_formats: &[],
+    });
+    queue.write_texture(
+        TexelCopyTextureInfo {
+            texture: &texture,
+            mip_level: 0,
+            origin: wgpu::Origin3d::ZERO,
+            aspect: TextureAspect::All,
+        },
+        &pixels,
+        TexelCopyBufferLayout {
+            offset: 0,
+            bytes_per_row: Some(stride as u32),
+            rows_per_image: Some(theme::ICON_ATLAS_HEIGHT),
+        },
+        Extent3d {
+            width: theme::ICON_ATLAS_WIDTH,
+            height: theme::ICON_ATLAS_HEIGHT,
+            depth_or_array_layers: 1,
+        },
+    );
+    texture.create_view(&TextureViewDescriptor::default())
+}
+
 pub fn surface_configuration(
     caps: &wgpu::SurfaceCapabilities,
     format: TextureFormat,
     width: u32,
     height: u32,
 ) -> SurfaceConfiguration {
-    let alpha_mode = if caps.alpha_modes.contains(&CompositeAlphaMode::Opaque) {
+    let alpha_mode = if caps
+        .alpha_modes
+        .contains(&CompositeAlphaMode::PreMultiplied)
+    {
+        CompositeAlphaMode::PreMultiplied
+    } else if caps.alpha_modes.contains(&CompositeAlphaMode::Opaque) {
         CompositeAlphaMode::Opaque
     } else {
         caps.alpha_modes[0]

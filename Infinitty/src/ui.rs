@@ -1,21 +1,23 @@
 // Infinitty - layout, hit testing, selection and GPU scene construction.
 // SPDX-License-Identifier: MIT
 
-use crate::render::{FontFamily, FontMetrics, Label, Rect, RowRun, RowSpec, Scene, TextAlign};
+use crate::render::{
+    FontFamily, FontMetrics, ImageQuad, Label, Rect, RowRun, RowSpec, Scene, TextAlign,
+};
 use crate::terminal::{Attrs, Color, CursorStyle, Emulator};
 use crate::theme;
 
 // ---------------------------------------------------------------------------
 // Logical (unscaled) layout constants.
 
-pub const CHROME_H: f32 = 40.0;
-pub const WIN_BTN_W: f32 = 44.0;
+pub const CHROME_H: f32 = 32.0;
+pub const WIN_BTN_W: f32 = 36.0;
 pub const WIN_BTNS_TOTAL: f32 = WIN_BTN_W * 3.0;
-pub const WORDMARK_W: f32 = 116.0;
-pub const PLUS_BTN: f32 = 28.0;
-pub const PLUS_AREA: f32 = 36.0;
-pub const TAB_TOP: f32 = 6.0;
-pub const TAB_MAX_W: f32 = 196.0;
+pub const WORDMARK_W: f32 = 112.0;
+pub const PLUS_BTN: f32 = 22.0;
+pub const PLUS_AREA: f32 = 28.0;
+pub const TAB_TOP: f32 = 4.0;
+pub const TAB_MAX_W: f32 = 168.0;
 pub const PAD_X: f32 = 16.0;
 pub const PAD_TOP: f32 = 12.0;
 pub const PAD_BOTTOM: f32 = 12.0;
@@ -263,6 +265,12 @@ pub enum Hit {
     WinMax,
     WinClose,
     DragBar,
+    Customize,
+    CustomizePanel,
+    CustomizeClose,
+    CustomizeTheme(usize),
+    CustomizeGlass(usize),
+    CustomizeIcon(usize),
     Grid,
     Scrollbar,
     ExitRestart,
@@ -278,6 +286,11 @@ impl Hit {
                 | Hit::WinMin
                 | Hit::WinMax
                 | Hit::WinClose
+                | Hit::Customize
+                | Hit::CustomizeClose
+                | Hit::CustomizeTheme(_)
+                | Hit::CustomizeGlass(_)
+                | Hit::CustomizeIcon(_)
                 | Hit::Scrollbar
                 | Hit::ExitRestart
         )
@@ -474,6 +487,9 @@ pub fn hit_test(layout: &Layout, x: f32, y: f32) -> Hit {
         if in_rect(x, y, bar.plus) {
             return Hit::NewTab;
         }
+        if x < WORDMARK_W * layout.scale {
+            return Hit::Customize;
+        }
         return Hit::DragBar;
     }
     if in_rect(x, y, layout.scrollbar_track) {
@@ -488,6 +504,128 @@ pub fn hit_test(layout: &Layout, x: f32, y: f32) -> Hit {
     } else {
         Hit::None
     }
+}
+
+/// Geometry of the customization picker overlay (physical pixels).
+#[derive(Clone, Debug)]
+pub struct CustomizeLayout {
+    pub scale: f32,
+    pub panel: [f32; 4],
+    pub close: [f32; 4],
+    pub title_y: f32,
+    pub themes_label_y: f32,
+    pub glass_label_y: f32,
+    pub icons_label_y: f32,
+    pub themes: Vec<[f32; 4]>,
+    pub glasses: Vec<[f32; 4]>,
+    pub icons: Vec<[f32; 4]>,
+}
+
+/// Deterministic picker layout derived from the window geometry so drawing and
+/// hit testing always agree.
+pub fn customize_layout(layout: &Layout) -> CustomizeLayout {
+    let s = layout.scale;
+    let lw = layout.logical_w;
+    let lh = layout.logical_h;
+    let panel_w = (lw - 20.0).clamp(240.0, 320.0);
+    let panel_h = 290.0;
+    let x = 10.0f32.min(lw - panel_w - 4.0).max(4.0);
+    let y = (CHROME_H + 6.0).min((lh - panel_h - 4.0).max(4.0));
+    let panel = [x * s, y * s, panel_w * s, panel_h * s];
+    let pad = 14.0;
+    let close_l = 22.0;
+    let close = [
+        (x + panel_w - pad + 2.0 - close_l) * s,
+        (y + 8.0) * s,
+        close_l * s,
+        close_l * s,
+    ];
+    let chips_x = x + pad;
+    let chips_w = panel_w - 2.0 * pad;
+    let title_y = (y + 12.0) * s;
+    let themes_label_y = (y + 42.0) * s;
+    let chips_top = y + 60.0;
+    let chip_h = 26.0;
+    let gap = 6.0;
+    let tw = (chips_w - 2.0 * gap) / 3.0;
+    let mut themes = Vec::with_capacity(theme::ThemeId::ALL.len());
+    for i in 0..theme::ThemeId::ALL.len() {
+        let col = (i % 3) as f32;
+        let row = (i / 3) as f32;
+        themes.push([
+            (chips_x + col * (tw + gap)) * s,
+            (chips_top + row * (chip_h + gap)) * s,
+            tw * s,
+            chip_h * s,
+        ]);
+    }
+    let glass_top = chips_top + 2.0 * chip_h + gap + 22.0;
+    let glass_label_y = (glass_top - 17.0) * s;
+    let gw = (chips_w - 3.0 * gap) / 4.0;
+    let mut glasses = Vec::with_capacity(theme::GlassMode::ALL.len());
+    for i in 0..theme::GlassMode::ALL.len() {
+        glasses.push([
+            (chips_x + i as f32 * (gw + gap)) * s,
+            glass_top * s,
+            gw * s,
+            chip_h * s,
+        ]);
+    }
+    let icons_top = glass_top + chip_h + 26.0;
+    let icons_label_y = (icons_top - 17.0) * s;
+    let iw = (chips_w - 5.0 * gap) / 6.0;
+    let ih = 38.0;
+    let mut icons = Vec::with_capacity(theme::AppIcon::ALL.len());
+    for i in 0..theme::AppIcon::ALL.len() {
+        let col = (i % 6) as f32;
+        let row = (i / 6) as f32;
+        icons.push([
+            (chips_x + col * (iw + gap)) * s,
+            (icons_top + row * (ih + gap)) * s,
+            iw * s,
+            ih * s,
+        ]);
+    }
+    CustomizeLayout {
+        scale: s,
+        panel,
+        close,
+        title_y,
+        themes_label_y,
+        glass_label_y,
+        icons_label_y,
+        themes,
+        glasses,
+        icons,
+    }
+}
+
+/// Hit test the open customization picker. Returns `None` when the point is
+/// outside the panel (clicking there closes the picker).
+pub fn customize_hit(layout: &Layout, x: f32, y: f32) -> Option<Hit> {
+    let c = customize_layout(layout);
+    if in_rect(x, y, c.close) {
+        return Some(Hit::CustomizeClose);
+    }
+    for (i, r) in c.themes.iter().enumerate() {
+        if in_rect(x, y, *r) {
+            return Some(Hit::CustomizeTheme(i));
+        }
+    }
+    for (i, r) in c.glasses.iter().enumerate() {
+        if in_rect(x, y, *r) {
+            return Some(Hit::CustomizeGlass(i));
+        }
+    }
+    for (i, r) in c.icons.iter().enumerate() {
+        if in_rect(x, y, *r) {
+            return Some(Hit::CustomizeIcon(i));
+        }
+    }
+    if in_rect(x, y, c.panel) {
+        return Some(Hit::CustomizePanel);
+    }
+    None
 }
 
 /// Cell under a physical position, clamped to the grid when nearby.
@@ -596,23 +734,30 @@ pub struct FrameInput<'a> {
     pub hover: Hit,
     pub exit: Option<ExitContent<'a>>,
     pub preedit: Option<&'a str>,
+    pub theme: theme::ThemeId,
+    pub glass: theme::GlassMode,
+    pub icon: theme::AppIcon,
+    pub customize: bool,
 }
 
 /// Resolve a cell's foreground and background, applying reverse video and dim.
-fn resolve_colors(attrs: &Attrs) -> (theme::Rgb, Option<theme::Rgb>) {
+fn resolve_colors(
+    palette: &theme::ThemePalette,
+    attrs: &Attrs,
+) -> (theme::Rgb, Option<theme::Rgb>) {
     let mut fg = match attrs.fg {
-        Color::Default => theme::FOREGROUND,
-        Color::Indexed(i) => theme::indexed_color(i),
+        Color::Default => palette.foreground,
+        Color::Indexed(i) => palette.indexed_color(i),
         Color::Rgb(r, g, b) => [r, g, b],
     };
     let mut bg = match attrs.bg {
         Color::Default => None,
-        Color::Indexed(i) => Some(theme::indexed_color(i)),
+        Color::Indexed(i) => Some(palette.indexed_color(i)),
         Color::Rgb(r, g, b) => Some([r, g, b]),
     };
     if attrs.has(Attrs::REVERSE) {
         let old_fg = fg;
-        fg = bg.unwrap_or(theme::BACKGROUND);
+        fg = bg.unwrap_or(palette.background);
         bg = Some(old_fg);
     }
     if attrs.has(Attrs::DIM) {
@@ -643,6 +788,9 @@ fn trim_runs(runs: &mut Vec<RowRun>) {
 /// Build the complete scene for one frame.
 pub fn build_scene(input: &FrameInput) -> Scene {
     let mut scene = Scene::new();
+    scene.theme = input.theme;
+    scene.glass = input.glass;
+    let palette = input.theme.palette();
     let l = input.layout;
     let s = l.scale;
     let wf = l.width as f32;
@@ -652,42 +800,62 @@ pub fn build_scene(input: &FrameInput) -> Scene {
     // ------------------------------------------------------------------ chrome
     scene
         .rects
-        .push(Rect::solid(0.0, 0.0, wf, chrome_h, theme::TAB_BAR_BG, 0.0));
+        .push(Rect::solid(0.0, 0.0, wf, chrome_h, palette.tab_bar_bg, 0.0));
     let sep_h = (1.0 * s).max(1.0);
     scene.rects.push(Rect::solid(
         0.0,
         chrome_h - sep_h,
         wf,
         sep_h,
-        [0x12, 0x14, 0x17],
+        palette.tab_bar_border,
         0.0,
     ));
 
-    // Wordmark: blue rounded square with a ">_" prompt, then the name.
+    // Wordmark: selected app icon (or the classic ">_" prompt), then the name.
     let mark = l.bar.mark;
-    scene.rects.push(Rect::solid(
-        mark[0],
-        mark[1],
-        mark[2],
-        mark[3],
-        theme::ACCENT,
-        5.5 * s,
-    ));
-    scene.labels.push(Label {
-        slot: 901,
-        text: ">_".to_string(),
-        x: mark[0],
-        y: mark[1],
-        box_w: mark[2],
-        max_width: None,
-        size: 12.0 * s,
-        line_h: mark[3],
-        color: [0xf7, 0xfb, 0xff, 255],
-        bold: true,
-        family: FontFamily::Mono,
-        align: TextAlign::Center,
-        clip: l.bar.wordmark_clip,
-    });
+    if hover == Hit::Customize {
+        scene.rects.push(Rect::solid(
+            4.0 * s,
+            (mark[1] - 2.0 * s).max(0.0),
+            (WORDMARK_W - 8.0) * s,
+            mark[3] + 4.0 * s,
+            palette.tab_hover_bg,
+            6.0 * s,
+        ));
+    }
+    match theme::icon_atlas_uv(input.icon) {
+        Some(uv) => scene.images.push(ImageQuad {
+            rect: mark,
+            uv,
+            tint: [1.0, 1.0, 1.0, 1.0],
+            radius: 5.5 * s,
+        }),
+        None => {
+            scene.rects.push(Rect::solid(
+                mark[0],
+                mark[1],
+                mark[2],
+                mark[3],
+                palette.accent,
+                5.5 * s,
+            ));
+            scene.labels.push(Label {
+                slot: 901,
+                text: ">_".to_string(),
+                x: mark[0],
+                y: mark[1],
+                box_w: mark[2],
+                max_width: None,
+                size: 12.0 * s,
+                line_h: mark[3],
+                color: rgba(palette.on_accent, 255),
+                bold: true,
+                family: FontFamily::Mono,
+                align: TextAlign::Center,
+                clip: l.bar.wordmark_clip,
+            });
+        }
+    }
     let word_x = 39.0 * s;
     let word_w = (l.bar.wordmark_clip[2] as f32 - word_x - 4.0 * s).max(20.0);
     scene.labels.push(Label {
@@ -699,7 +867,7 @@ pub fn build_scene(input: &FrameInput) -> Scene {
         max_width: Some(word_w),
         size: 14.5 * s,
         line_h: 18.0 * s,
-        color: [0xee, 0xf1, 0xf4, 255],
+        color: rgba(palette.foreground, 255),
         bold: true,
         family: FontFamily::Sans,
         align: TextAlign::Left,
@@ -732,7 +900,7 @@ pub fn build_scene(input: &FrameInput) -> Scene {
                 tab_top,
                 iw,
                 r * 2.0,
-                theme::TAB_ACTIVE_BG,
+                palette.tab_active_bg,
                 r,
             ));
             let lower_y = tab_top + r;
@@ -742,7 +910,7 @@ pub fn build_scene(input: &FrameInput) -> Scene {
                     lower_y,
                     iw,
                     chrome_h - lower_y,
-                    theme::TAB_ACTIVE_BG,
+                    palette.tab_active_bg,
                     0.0,
                 ));
             }
@@ -753,7 +921,7 @@ pub fn build_scene(input: &FrameInput) -> Scene {
                 tab_top,
                 cap_w,
                 (2.5 * s).max(2.0),
-                theme::ACCENT,
+                palette.accent,
                 1.25 * s,
             ));
         } else if hovered {
@@ -765,7 +933,7 @@ pub fn build_scene(input: &FrameInput) -> Scene {
                     top,
                     iw,
                     bottom - top,
-                    theme::TAB_HOVER_BG,
+                    palette.tab_hover_bg,
                     7.0 * s,
                 ));
             }
@@ -776,7 +944,7 @@ pub fn build_scene(input: &FrameInput) -> Scene {
         let dot_x = x + 12.0 * s;
         if show_dot {
             let dot_color = if active {
-                theme::ACCENT_BRIGHT
+                palette.accent_bright
             } else if hovered {
                 [0x8d, 0x98, 0xa3]
             } else {
@@ -797,11 +965,11 @@ pub fn build_scene(input: &FrameInput) -> Scene {
         let text_w = (x + tw - close_reserved - 5.0 * s - text_x).max(0.0);
         if text_w > 9.0 * s && iw > 20.0 * s {
             let color = if active {
-                theme::TAB_TEXT_ACTIVE
+                palette.tab_text_active
             } else if hovered {
                 [0xb4, 0xbc, 0xc5]
             } else {
-                theme::TAB_TEXT_INACTIVE
+                palette.tab_text_inactive
             };
             scene.labels.push(Label {
                 slot: 1000 + i as u64,
@@ -834,7 +1002,7 @@ pub fn build_scene(input: &FrameInput) -> Scene {
                     r[1],
                     r[2],
                     r[3],
-                    theme::CLOSE_HOVER_BG,
+                    palette.close_hover_bg,
                     5.0 * s,
                 ));
             }
@@ -933,7 +1101,7 @@ pub fn build_scene(input: &FrameInput) -> Scene {
         let (bg, col) = match kind {
             2 => {
                 if is_hover {
-                    (Some(theme::CLOSE_HOVER_BG), icon_bright)
+                    (Some(palette.close_hover_bg), icon_bright)
                 } else {
                     (None, icon_dim)
                 }
@@ -1059,7 +1227,7 @@ pub fn build_scene(input: &FrameInput) -> Scene {
         for col in 0..count {
             let cell = &cells[col];
             let attrs = cell.attrs;
-            let (fg, bg_opt) = resolve_colors(&attrs);
+            let (fg, bg_opt) = resolve_colors(palette, &attrs);
 
             // Background run grouping.
             if let Some(bg) = bg_opt {
@@ -1117,7 +1285,7 @@ pub fn build_scene(input: &FrameInput) -> Scene {
             if attrs.has(Attrs::UNDERLINE) || attrs.has(Attrs::STRIKE) {
                 let deco_rgb = match attrs.underline_color {
                     Color::Default => fg,
-                    Color::Indexed(i) => theme::indexed_color(i),
+                    Color::Indexed(i) => palette.indexed_color(i),
                     Color::Rgb(r, g, b) => [r, g, b],
                 };
                 let x0 = grid_x + col as f32 * cell_w;
@@ -1165,7 +1333,7 @@ pub fn build_scene(input: &FrameInput) -> Scene {
                     let x1 = grid_x + to as f32 * cell_w;
                     scene
                         .rects
-                        .push(Rect::fill(x0, y, x1 - x0, cell_h, theme::SELECTION, 0.0));
+                        .push(Rect::fill(x0, y, x1 - x0, cell_h, palette.selection, 0.0));
                 }
             }
         }
@@ -1383,7 +1551,7 @@ pub fn build_scene(input: &FrameInput) -> Scene {
         let btn_rgb = if btn_hover {
             [0x2c, 0xa6, 0xe2]
         } else {
-            theme::ACCENT
+            palette.accent
         };
         scene.rects.push(Rect::solid(
             btn[0],
@@ -1415,7 +1583,290 @@ pub fn build_scene(input: &FrameInput) -> Scene {
         });
     }
 
+    if input.customize {
+        let c = customize_layout(l);
+        draw_customize(&mut scene, input, &c);
+    }
+
     scene
+}
+
+fn chip_label(slot: u64, text: &str, r: [f32; 4], size: f32, line_h: f32, color: [u8; 4]) -> Label {
+    Label {
+        slot,
+        text: text.to_string(),
+        x: r[0],
+        y: r[1] + ((r[3] - line_h) * 0.5).max(0.0),
+        box_w: r[2],
+        max_width: None,
+        size,
+        line_h,
+        color,
+        bold: false,
+        family: FontFamily::Sans,
+        align: TextAlign::Center,
+        clip: [
+            r[0].floor() as i32,
+            r[1].floor() as i32,
+            (r[0] + r[2]).ceil() as i32,
+            (r[1] + r[3]).ceil() as i32,
+        ],
+    }
+}
+
+fn draw_customize(scene: &mut Scene, input: &FrameInput, c: &CustomizeLayout) {
+    let s = c.scale;
+    let palette = input.theme.palette();
+    let p = c.panel;
+    let stroke_w = (1.0 * s).max(1.0);
+    scene.rects.push(Rect::fill(
+        p[0],
+        p[1] + 4.0 * s,
+        p[2],
+        p[3],
+        [0, 0, 0, 0x66],
+        12.0 * s,
+    ));
+    scene.rects.push(Rect::fill(
+        p[0],
+        p[1],
+        p[2],
+        p[3],
+        rgba(palette.tab_bar_bg, 0xfa),
+        12.0 * s,
+    ));
+    scene.rects.push(Rect::stroke(
+        p[0],
+        p[1],
+        p[2],
+        p[3],
+        rgba(palette.tab_bar_border, 0xff),
+        12.0 * s,
+        stroke_w,
+    ));
+    let panel_clip = [
+        p[0].floor() as i32,
+        p[1].floor() as i32,
+        (p[0] + p[2]).ceil() as i32,
+        (p[1] + p[3]).ceil() as i32,
+    ];
+    let text_x = p[0] + 14.0 * s;
+    scene.labels.push(Label {
+        slot: 4001,
+        text: "Customize".to_string(),
+        x: text_x,
+        y: c.title_y,
+        box_w: (p[2] - 60.0 * s).max(20.0),
+        max_width: Some((p[2] - 60.0 * s).max(20.0)),
+        size: 13.5 * s,
+        line_h: 18.0 * s,
+        color: rgba(palette.foreground, 255),
+        bold: true,
+        family: FontFamily::Sans,
+        align: TextAlign::Left,
+        clip: panel_clip,
+    });
+
+    // Close button.
+    let r = c.close;
+    let close_hover = input.hover == Hit::CustomizeClose;
+    if close_hover {
+        scene.rects.push(Rect::solid(
+            r[0],
+            r[1],
+            r[2],
+            r[3],
+            palette.close_hover_bg,
+            5.0 * s,
+        ));
+    }
+    let cx = r[0] + r[2] * 0.5;
+    let cy = r[1] + r[3] * 0.5;
+    let len = 9.0 * s;
+    let thick = (1.5 * s).max(1.2);
+    let half = std::f32::consts::FRAC_PI_4;
+    let x_col = if close_hover {
+        [255, 255, 255, 255]
+    } else {
+        rgba(palette.tab_text_inactive, 255)
+    };
+    for angle in [half, -half] {
+        scene.rects.push(Rect::rotated(
+            cx - len * 0.5,
+            cy - thick * 0.5,
+            len,
+            thick,
+            x_col,
+            thick * 0.5,
+            angle,
+        ));
+    }
+
+    for (slot, text, y) in [
+        (4002u64, "Theme", c.themes_label_y),
+        (4003, "Glass", c.glass_label_y),
+        (4004, "Icon", c.icons_label_y),
+    ] {
+        scene.labels.push(Label {
+            slot,
+            text: text.to_string(),
+            x: text_x,
+            y,
+            box_w: (p[2] - 28.0 * s).max(20.0),
+            max_width: Some((p[2] - 28.0 * s).max(20.0)),
+            size: 10.5 * s,
+            line_h: 14.0 * s,
+            color: rgba(palette.tab_text_inactive, 255),
+            bold: false,
+            family: FontFamily::Sans,
+            align: TextAlign::Left,
+            clip: panel_clip,
+        });
+    }
+
+    for (i, r) in c.themes.iter().enumerate() {
+        let id = theme::ThemeId::ALL[i];
+        let selected = id == input.theme;
+        let hovered = input.hover == Hit::CustomizeTheme(i);
+        let bg = if selected {
+            palette.accent
+        } else if hovered {
+            palette.tab_hover_bg
+        } else {
+            palette.tab_active_bg
+        };
+        scene
+            .rects
+            .push(Rect::solid(r[0], r[1], r[2], r[3], bg, 6.0 * s));
+        if !selected {
+            scene.rects.push(Rect::stroke(
+                r[0],
+                r[1],
+                r[2],
+                r[3],
+                rgba(palette.tab_bar_border, 0xff),
+                6.0 * s,
+                stroke_w,
+            ));
+        }
+        let color = if selected {
+            palette.on_accent
+        } else {
+            palette.tab_text_active
+        };
+        scene.labels.push(chip_label(
+            4100 + i as u64,
+            id.label(),
+            *r,
+            10.5 * s,
+            14.0 * s,
+            rgba(color, 255),
+        ));
+    }
+
+    for (i, r) in c.glasses.iter().enumerate() {
+        let id = theme::GlassMode::ALL[i];
+        let selected = id == input.glass;
+        let hovered = input.hover == Hit::CustomizeGlass(i);
+        let bg = if selected {
+            palette.accent
+        } else if hovered {
+            palette.tab_hover_bg
+        } else {
+            palette.tab_active_bg
+        };
+        scene
+            .rects
+            .push(Rect::solid(r[0], r[1], r[2], r[3], bg, 6.0 * s));
+        if !selected {
+            scene.rects.push(Rect::stroke(
+                r[0],
+                r[1],
+                r[2],
+                r[3],
+                rgba(palette.tab_bar_border, 0xff),
+                6.0 * s,
+                stroke_w,
+            ));
+        }
+        let color = if selected {
+            palette.on_accent
+        } else {
+            palette.tab_text_active
+        };
+        scene.labels.push(chip_label(
+            4200 + i as u64,
+            id.label(),
+            *r,
+            10.5 * s,
+            14.0 * s,
+            rgba(color, 255),
+        ));
+    }
+
+    for (i, r) in c.icons.iter().enumerate() {
+        let id = theme::AppIcon::ALL[i];
+        let selected = id == input.icon;
+        let hovered = input.hover == Hit::CustomizeIcon(i);
+        let bg = if hovered {
+            palette.tab_hover_bg
+        } else {
+            palette.tab_active_bg
+        };
+        scene
+            .rects
+            .push(Rect::solid(r[0], r[1], r[2], r[3], bg, 6.0 * s));
+        let border = if selected {
+            rgba(palette.accent, 0xff)
+        } else {
+            rgba(palette.tab_bar_border, 0xff)
+        };
+        let bw = if selected {
+            (2.0 * s).max(1.5)
+        } else {
+            stroke_w
+        };
+        scene
+            .rects
+            .push(Rect::stroke(r[0], r[1], r[2], r[3], border, 6.0 * s, bw));
+        let size = (r[3] - 12.0 * s).min(r[2] - 12.0 * s).max(8.0);
+        let ix = r[0] + (r[2] - size) * 0.5;
+        let iy = r[1] + (r[3] - size) * 0.5;
+        match theme::icon_atlas_uv(id) {
+            Some(uv) => scene.images.push(ImageQuad {
+                rect: [ix, iy, size, size],
+                uv,
+                tint: [1.0, 1.0, 1.0, 1.0],
+                radius: 5.0 * s,
+            }),
+            None => {
+                scene
+                    .rects
+                    .push(Rect::solid(ix, iy, size, size, palette.accent, 5.0 * s));
+                let cell_clip = [
+                    r[0].floor() as i32,
+                    r[1].floor() as i32,
+                    (r[0] + r[2]).ceil() as i32,
+                    (r[1] + r[3]).ceil() as i32,
+                ];
+                scene.labels.push(Label {
+                    slot: 4300,
+                    text: ">_".to_string(),
+                    x: ix,
+                    y: iy + ((size - 12.0 * s) * 0.5).max(0.0),
+                    box_w: size,
+                    max_width: None,
+                    size: 10.0 * s,
+                    line_h: 12.0 * s,
+                    color: rgba(palette.on_accent, 255),
+                    bold: true,
+                    family: FontFamily::Mono,
+                    align: TextAlign::Center,
+                    clip: cell_clip,
+                });
+            }
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -1439,12 +1890,12 @@ mod tests {
     #[test]
     fn layout_computes_grid_and_chrome() {
         let l = compute_layout(1000, 700, 1.0, &metrics(), 2, false);
-        assert_eq!(l.chrome_h, 40.0);
+        assert_eq!(l.chrome_h, 32.0);
         assert_eq!(l.cols, (1000.0 - 32.0) as usize / 9);
-        assert_eq!(l.rows, (700.0 - 40.0 - 24.0) as usize / 20);
-        assert_eq!(l.bar.win_close[0], 1000.0 - 44.0);
+        assert_eq!(l.rows, (700.0 - 32.0 - 24.0) as usize / 20);
+        assert_eq!(l.bar.win_close[0], 1000.0 - 36.0);
         assert_eq!(l.bar.tabs.len(), 2);
-        assert!(l.bar.tabs[0].x >= 116.0);
+        assert!(l.bar.tabs[0].x >= 104.0);
     }
 
     #[test]
@@ -1453,7 +1904,9 @@ mod tests {
         assert_eq!(hit_test(&l, 980.0, 20.0), Hit::WinClose);
         assert_eq!(hit_test(&l, 940.0, 20.0), Hit::WinMax);
         assert_eq!(hit_test(&l, 900.0, 20.0), Hit::WinMin);
-        assert_eq!(hit_test(&l, 30.0, 20.0), Hit::DragBar);
+        assert_eq!(hit_test(&l, 30.0, 20.0), Hit::Customize);
+        let free_x = l.bar.plus[0] + l.bar.plus[2] + 10.0;
+        assert_eq!(hit_test(&l, free_x, 16.0), Hit::DragBar);
         let tab0 = &l.bar.tabs[0];
         assert_eq!(hit_test(&l, tab0.x + 10.0, 20.0), Hit::Tab(0));
         let c = tab0.close;
@@ -1568,6 +2021,10 @@ mod tests {
             hover: Hit::WinClose,
             exit: None,
             preedit: None,
+            theme: theme::ThemeId::Arch,
+            glass: theme::GlassMode::Frosted,
+            icon: theme::AppIcon::Classic,
+            customize: false,
         };
         let scene = build_scene(&input);
         assert!(!scene.rows.is_empty());
@@ -1584,11 +2041,34 @@ mod tests {
             .iter()
             .any(|l| l.slot == 1001 && l.text == "pacman"));
         // Selection accent + close hover red + tab active fill exist.
-        assert!(scene.rects.iter().any(|r| r.color == theme::SELECTION));
+        let palette = theme::ThemeId::Arch.palette();
+        assert!(scene.rects.iter().any(|r| r.color == palette.selection));
         assert!(scene
             .rects
             .iter()
-            .any(|r| r.color[..3] == theme::CLOSE_HOVER_BG && r.color[3] == 255));
+            .any(|r| r.color[..3] == palette.close_hover_bg && r.color[3] == 255));
+    }
+
+    #[test]
+    fn customize_picker_covers_every_option_and_reports_hits() {
+        let l = compute_layout(1000, 700, 1.0, &metrics(), 1, false);
+        let c = customize_layout(&l);
+        assert_eq!(c.themes.len(), theme::ThemeId::ALL.len());
+        assert_eq!(c.glasses.len(), theme::GlassMode::ALL.len());
+        assert_eq!(c.icons.len(), theme::AppIcon::ALL.len());
+        // Panel stays inside the viewport even on a phone-width window.
+        assert!(c.panel[0] >= 0.0 && c.panel[0] + c.panel[2] <= 1000.0);
+        let narrow = compute_layout(360, 640, 1.0, &metrics(), 1, false);
+        let cn = customize_layout(&narrow);
+        assert!(cn.panel[0] >= 0.0 && cn.panel[0] + cn.panel[2] <= 360.0);
+        let center = |r: [f32; 4]| (r[0] + r[2] * 0.5, r[1] + r[3] * 0.5);
+        let (x, y) = center(c.icons[1]);
+        assert_eq!(customize_hit(&l, x, y), Some(Hit::CustomizeIcon(1)));
+        let (x, y) = center(c.themes[2]);
+        assert_eq!(customize_hit(&l, x, y), Some(Hit::CustomizeTheme(2)));
+        let (x, y) = center(c.close);
+        assert_eq!(customize_hit(&l, x, y), Some(Hit::CustomizeClose));
+        assert_eq!(customize_hit(&l, 999.0, 699.0), None);
     }
 
     #[test]

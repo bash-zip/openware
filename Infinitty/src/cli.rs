@@ -5,6 +5,7 @@ use std::path::PathBuf;
 
 use crate::app::{AppConfig, DEFAULT_APP_ID};
 use crate::demo::ScreenshotOptions;
+use crate::theme::{AppIcon, GlassMode, ThemeId};
 use crate::ui;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -28,6 +29,13 @@ OPTIONS:
     -e COMMAND [ARG...]       Run COMMAND instead of the shell (must be last)
     -- COMMAND [ARG...]       Same as -e (xterm-style)
         --font-size <PX>      Initial font size in logical pixels (default: 15)
+        --theme <NAME>        Colour theme: arch, catppuccin, nord, gruvbox,
+                              solarized, dracula (default: arch)
+        --glass <MODE>        Glass effect: frosted, clear, smoked, solid
+                              (default: frosted)
+        --icon <NAME>         Window icon: classic, night-sky, pen-paper,
+                              sakura, cyan, yellow, violet, crimson,
+                              amethyst, emerald, orchid (default: classic)
         --screenshot <PATH>   Render the demo scene to a PNG and exit
         --size <WxH>          Screenshot size in pixels (default: 1920x1200)
         --scale <FACTOR>      Screenshot scale factor (default: 1.5)
@@ -49,6 +57,7 @@ SHORTCUTS:
     Ctrl+Shift+C / V          Copy / paste
     Shift+PageUp / PageDown   Scroll back / forward
     Ctrl+Plus / Minus / 0     Zoom font in / out / reset
+    Ctrl+,                    Customization picker (themes, glass, icons)
     F11                       Toggle fullscreen
 ";
 
@@ -74,6 +83,9 @@ where
     let mut command: Option<Vec<String>> = None;
     let mut hold = false;
     let mut font_size: Option<f32> = None;
+    let mut theme = ThemeId::default();
+    let mut glass = GlassMode::default();
+    let mut icon = AppIcon::default();
     let mut screenshot: Option<PathBuf> = None;
     let mut width = 1920u32;
     let mut height = 1200u32;
@@ -162,6 +174,28 @@ where
                     .ok_or_else(|| format!("invalid --font-size value: {value}"))?;
                 font_size = Some(parsed.clamp(ui::FONT_SIZE_MIN, ui::FONT_SIZE_MAX));
             }
+            "--theme" => {
+                let value = take_value(name)?;
+                theme = ThemeId::parse(&value).ok_or_else(|| {
+                    format!(
+                        "invalid --theme value: {value} (try arch, catppuccin, nord, gruvbox, solarized, dracula)"
+                    )
+                })?;
+            }
+            "--glass" => {
+                let value = take_value(name)?;
+                glass = GlassMode::parse(&value).ok_or_else(|| {
+                    format!("invalid --glass value: {value} (try frosted, clear, smoked, solid)")
+                })?;
+            }
+            "--icon" => {
+                let value = take_value(name)?;
+                icon = AppIcon::parse(&value).ok_or_else(|| {
+                    format!(
+                        "invalid --icon value: {value} (try classic, night-sky, pen-paper, sakura, cyan, yellow, violet, crimson, amethyst, emerald, orchid)"
+                    )
+                })?;
+            }
             "--screenshot" => {
                 let value = take_value(name)?;
                 screenshot = Some(PathBuf::from(value));
@@ -212,6 +246,9 @@ where
             // 11 logical px at the default 1.5 scale gives the reference's
             // ~22 px row pitch and ~10 px cell width.
             font_size: font_size.unwrap_or(11.0),
+            theme,
+            glass,
+            icon,
         };
         return Ok(Action::Screenshot(opts));
     }
@@ -224,6 +261,9 @@ where
         command,
         hold,
         font_size: font_size.unwrap_or(ui::FONT_SIZE_DEFAULT),
+        theme,
+        glass,
+        icon,
     }))
 }
 
@@ -322,6 +362,29 @@ mod tests {
         assert_eq!(config.cwd, Some(PathBuf::from("/var/tmp")));
         assert_eq!(config.title.as_deref(), Some("Dev"));
         assert_eq!(config.font_size, 18.0);
+    }
+
+    #[test]
+    fn appearance_options_parse_and_validate() {
+        let config = parse_run(&["--theme=nord", "--glass", "Clear", "--icon", "night-sky"]);
+        assert_eq!(config.theme, ThemeId::Nord);
+        assert_eq!(config.glass, GlassMode::Clear);
+        assert_eq!(config.icon, AppIcon::NightSky);
+        let defaults = parse_run(&[]);
+        assert_eq!(defaults.theme, ThemeId::Arch);
+        assert_eq!(defaults.glass, GlassMode::Frosted);
+        assert_eq!(defaults.icon, AppIcon::Classic);
+        for args in [
+            vec!["--theme", "neon"],
+            vec!["--glass", "wet"],
+            vec!["--icon", "dragon"],
+            vec!["--theme"],
+        ] {
+            assert!(
+                parse_action(&args).is_err(),
+                "expected {args:?} to be rejected"
+            );
+        }
     }
 
     #[test]

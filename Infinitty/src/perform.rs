@@ -4,8 +4,6 @@
 use vte::{Params, Perform};
 
 use crate::terminal::{Attrs, Color, Emulator};
-use crate::theme;
-
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 fn first(group: &[u16]) -> u16 {
@@ -331,10 +329,11 @@ impl Emulator {
             }
             10..=12 => {
                 if params.get(1).map(|p| *p == b"?") == Some(true) {
+                    let palette = self.theme().palette();
                     let rgb = match id {
-                        10 => theme::FOREGROUND,
-                        11 => theme::BACKGROUND,
-                        _ => theme::ACCENT,
+                        10 => palette.foreground,
+                        11 => palette.background,
+                        _ => palette.accent,
                     };
                     let text = format!(
                         "\x1b]{};rgb:{:02x}{:02x}/{:02x}{:02x}/{:02x}{:02x}\x1b\\",
@@ -345,13 +344,14 @@ impl Emulator {
             }
             4 => {
                 // OSC 4 ; index ; ? ST  -> palette query
+                let palette = self.theme().palette();
                 let mut replies = String::new();
                 let mut i = 1;
                 while i + 1 < params.len() {
                     if params[i + 1] == b"?" {
                         if let Ok(text) = std::str::from_utf8(params[i]) {
                             if let Ok(index) = text.trim().parse::<u8>() {
-                                let c = theme::indexed_color(index);
+                                let c = palette.indexed_color(index);
                                 replies.push_str(&format!(
                                     "\x1b]4;{};rgb:{:02x}{:02x}/{:02x}{:02x}/{:02x}{:02x}\x1b\\",
                                     index, c[0], c[0], c[1], c[1], c[2], c[2]

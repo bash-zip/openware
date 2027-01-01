@@ -188,6 +188,7 @@ pub struct Emulator {
     pub mouse_motion: bool,
     pub mouse_sgr: bool,
     pub title: String,
+    theme: crate::theme::ThemeId,
 
     title_stack: Vec<String>,
     tabs: Vec<bool>,
@@ -231,6 +232,7 @@ impl Emulator {
             mouse_motion: false,
             mouse_sgr: false,
             title: String::new(),
+            theme: crate::theme::ThemeId::default(),
             title_stack: Vec::new(),
             tabs,
             g0: Charset::Ascii,
@@ -252,6 +254,15 @@ impl Emulator {
 
     pub fn rows(&self) -> usize {
         self.rows
+    }
+
+    /// Active colour palette used for OSC colour queries and default colours.
+    pub fn theme(&self) -> crate::theme::ThemeId {
+        self.theme
+    }
+
+    pub fn set_theme(&mut self, theme: crate::theme::ThemeId) {
+        self.theme = theme;
     }
 
     pub fn cursor(&self) -> (usize, usize) {

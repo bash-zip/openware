@@ -5,6 +5,7 @@ use std::path::PathBuf;
 
 use crate::render::{self, Renderer};
 use crate::terminal::Terminal;
+use crate::theme::{AppIcon, GlassMode, ThemeId};
 use crate::ui::{self, CursorInfo, FrameInput, Hit, TabInfo};
 
 #[derive(Clone, Debug)]
@@ -14,6 +15,9 @@ pub struct ScreenshotOptions {
     pub height: u32,
     pub scale: f32,
     pub font_size: f32,
+    pub theme: ThemeId,
+    pub glass: GlassMode,
+    pub icon: AppIcon,
 }
 
 const LOGO: [&str; 19] = [
@@ -174,6 +178,7 @@ pub fn render_screenshot(opts: &ScreenshotOptions) -> Result<(), String> {
     );
 
     let mut terminal = Terminal::new(layout.cols, layout.rows);
+    terminal.emulator_mut().set_theme(opts.theme);
     let content = demo_content(layout.cols, layout.rows);
     terminal.feed(content.as_bytes());
     let emu = terminal.emulator();
@@ -206,6 +211,10 @@ pub fn render_screenshot(opts: &ScreenshotOptions) -> Result<(), String> {
         hover: Hit::None,
         exit: None,
         preedit: None,
+        theme: opts.theme,
+        glass: opts.glass,
+        icon: opts.icon,
+        customize: false,
     };
     let scene = ui::build_scene(&input);
     let pixels = renderer.render_to_rgba(opts.width, opts.height, layout.chrome_h, &scene);

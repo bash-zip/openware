@@ -18,6 +18,7 @@ use crate::input;
 use crate::pty::{self, PtyEvent, PtySession};
 use crate::render::{self, Renderer};
 use crate::terminal::{MouseMode, Terminal};
+use crate::theme::{self, AppIcon, GlassMode, ThemeId};
 use crate::ui::{
     self, CellPos, CursorInfo, ExitContent, FrameInput, Hit, Layout, Selection, TabInfo,
 };
@@ -46,6 +47,9 @@ pub struct AppConfig {
     pub app_id: String,
     pub command: Option<Vec<String>>,
     pub hold: bool,
+    pub theme: ThemeId,
+    pub glass: GlassMode,
+    pub icon: AppIcon,
 }
 
 impl Default for AppConfig {
@@ -58,6 +62,9 @@ impl Default for AppConfig {
             app_id: DEFAULT_APP_ID.to_string(),
             command: None,
             hold: false,
+            theme: ThemeId::default(),
+            glass: GlassMode::default(),
+            icon: AppIcon::default(),
         }
     }
 }
@@ -272,6 +279,8 @@ pub struct App {
     window_title: String,
     fullscreen: bool,
     exit_code: u8,
+    customize_open: bool,
+    translucent: bool,
 }
 
 impl App {
@@ -303,6 +312,8 @@ impl App {
             window_title: String::new(),
             fullscreen: false,
             exit_code: 0,
+            customize_open: false,
+            translucent: false,
         }
     }
 
@@ -321,6 +332,71 @@ impl App {
         }
     }
 
+    /// Glass mode actually used for drawing: translucent surfaces get the
+    /// selected effect, opaque ones fall back to a solid backdrop.
+    fn effective_glass(&self) -> GlassMode {
+        if self.translucent {
+            self.config.glass
+        } else {
+            GlassMode::Solid
+        }
+    }
+
+    fn set_customize_open(&mut self, open: bool) {
+        self.customize_open = open;
+        self.hover = match &self.layout {
+            Some(l) if open => {
+                ui::customize_hit(l, self.cursor_pos.0 as f32, self.cursor_pos.1 as f32)
+                    .unwrap_or(Hit::None)
+            }
+            Some(l) => ui::hit_test(l, self.cursor_pos.0 as f32, self.cursor_pos.1 as f32),
+            None => Hit::None,
+        };
+        self.request_redraw();
+    }
+
+    fn set_theme(&mut self, id: ThemeId) {
+        self.config.theme = id;
+        for tab in &mut self.tabs {
+            tab.terminal.emulator_mut().set_theme(id);
+        }
+        self.request_redraw();
+    }
+
+    fn set_icon(&mut self, icon: AppIcon) {
+        self.config.icon = icon;
+        if let Some(rt) = &self.runtime {
+            rt.window.set_window_icon(make_icon(icon));
+        }
+        self.request_redraw();
+    }
+
+    fn apply_customize_hit(&mut self, hit: Hit) {
+        match hit {
+            Hit::CustomizeClose => self.set_customize_open(false),
+            Hit::CustomizeTheme(i) => {
+                if let Some(id) = ThemeId::ALL.get(i) {
+                    self.set_theme(*id);
+                }
+            }
+            Hit::CustomizeGlass(i) => {
+                if let Some(mode) = GlassMode::ALL.get(i) {
+                    self.config.glass = *mode;
+                    if let Some(rt) = &self.runtime {
+                        rt.window.set_blur(mode.wants_blur());
+                    }
+                    self.request_redraw();
+                }
+            }
+            Hit::CustomizeIcon(i) => {
+                if let Some(icon) = AppIcon::ALL.get(i) {
+                    self.set_icon(*icon);
+                }
+            }
+            _ => {}
+        }
+    }
+
     // ------------------------------------------------------------- window/GPU
 
     fn init_runtime(&mut self, event_loop: &ActiveEventLoop) -> Result<Runtime, String> {
@@ -329,8 +405,9 @@ impl App {
             .with_inner_size(LogicalSize::new(DEFAULT_WINDOW_W, DEFAULT_WINDOW_H))
             .with_min_inner_size(LogicalSize::new(MIN_WINDOW_W, MIN_WINDOW_H))
             .with_decorations(false)
-            .with_transparent(false)
-            .with_window_icon(make_icon());
+            .with_transparent(true)
+            .with_blur(self.config.glass.wants_blur())
+            .with_window_icon(make_icon(self.config.icon));
         let attributes = apply_app_id(attributes, &self.config.app_id);
         let window = Arc::new(
             event_loop
@@ -383,6 +460,7 @@ impl App {
         let caps = surface.get_capabilities(&adapter);
         let format = render::choose_surface_format(&caps);
         let config = render::surface_configuration(&caps, format, width, height);
+        self.translucent = config.alpha_mode == wgpu::CompositeAlphaMode::PreMultiplied;
         surface.configure(&device, &config);
 
         let mut renderer = Renderer::new(device.clone(), queue.clone(), format, scale);
@@ -454,7 +532,12 @@ impl App {
                 tab.scroll_offset = tab.scroll_offset.min(sb);
             }
         }
-        self.hover = ui::hit_test(layout, self.cursor_pos.0 as f32, self.cursor_pos.1 as f32);
+        self.hover = if self.customize_open {
+            ui::customize_hit(layout, self.cursor_pos.0 as f32, self.cursor_pos.1 as f32)
+                .unwrap_or(Hit::None)
+        } else {
+            ui::hit_test(layout, self.cursor_pos.0 as f32, self.cursor_pos.1 as f32)
+        };
         self.runtime = Some(rt);
         self.request_redraw();
     }
@@ -559,6 +642,10 @@ impl App {
             hover: self.hover,
             exit: exit_content,
             preedit,
+            theme: self.config.theme,
+            glass: self.effective_glass(),
+            icon: self.config.icon,
+            customize: self.customize_open,
         };
         let scene = ui::build_scene(&input);
 
@@ -626,7 +713,12 @@ impl App {
 
     fn new_tab(&mut self, event_loop: &ActiveEventLoop) {
         let default_title = title_for_shell(self.config.shell.as_deref());
-        self.open_tab(event_loop, SpawnSpec::Shell, default_title, false);
+        self.open_tab(
+            event_loop,
+            SpawnSpec::Shell,
+            default_title,
+            !self.config.hold,
+        );
     }
 
     fn open_initial_tab(&mut self, event_loop: &ActiveEventLoop) {
@@ -652,9 +744,9 @@ impl App {
                         !self.config.hold,
                     )
                 }
-                None => (SpawnSpec::Shell, shell_title, false),
+                None => (SpawnSpec::Shell, shell_title, !self.config.hold),
             },
-            None => (SpawnSpec::Shell, shell_title, false),
+            None => (SpawnSpec::Shell, shell_title, !self.config.hold),
         };
         self.open_tab(event_loop, spec, default_title, close_on_exit);
     }
@@ -674,6 +766,7 @@ impl App {
         self.next_tab_id += 1;
         let is_command = spec.is_command();
         let mut terminal = Terminal::new(cols, rows);
+        terminal.emulator_mut().set_theme(self.config.theme);
         let (pty, exit) = match self.spawn_for(&spec, id, cols, rows) {
             Ok(session) => (Some(session), None),
             Err(err) => {
@@ -1117,6 +1210,23 @@ impl App {
         let ctrl = self.mods.control_key();
         let shift = self.mods.shift_key();
         let alt = self.mods.alt_key();
+
+        // While the customization picker is open it owns Escape and shortcuts.
+        if self.customize_open {
+            if !ctrl && !alt && matches!(&event.logical_key, Key::Named(NamedKey::Escape)) {
+                self.set_customize_open(false);
+                return;
+            }
+            if !event.repeat {
+                if let PhysicalKey::Code(code) = event.physical_key {
+                    if self.handle_shortcut(code, ctrl, shift, alt, event_loop) {
+                        return;
+                    }
+                }
+            }
+            return;
+        }
+
         let has_exit = self
             .tabs
             .get(self.active)
@@ -1254,6 +1364,11 @@ impl App {
                 self.reset_font();
                 true
             }
+            KeyCode::Comma if ctrl && !alt => {
+                let open = !self.customize_open;
+                self.set_customize_open(open);
+                true
+            }
             code if alt && !ctrl && !shift && digit_index(code).is_some() => {
                 let index = digit_index(code).unwrap_or(0);
                 if index < self.tabs.len() {
@@ -1342,8 +1457,27 @@ impl App {
                 return;
             }
         }
+        if self.customize_open {
+            if button == MouseButton::Left {
+                match ui::customize_hit(layout, x, y) {
+                    Some(hit) => self.apply_customize_hit(hit),
+                    None => self.set_customize_open(false),
+                }
+            }
+            return;
+        }
         let hit = ui::hit_test(layout, x, y);
         match hit {
+            Hit::Customize => {
+                if button == MouseButton::Left {
+                    self.set_customize_open(true);
+                }
+            }
+            Hit::CustomizePanel
+            | Hit::CustomizeClose
+            | Hit::CustomizeTheme(_)
+            | Hit::CustomizeGlass(_)
+            | Hit::CustomizeIcon(_) => {}
             Hit::WinClose => {
                 if button == MouseButton::Left {
                     self.request_close(event_loop);
@@ -1578,7 +1712,11 @@ impl App {
     }
 
     fn on_cursor_moved_inner(&mut self, layout: &Layout, x: f32, y: f32) {
-        let hover = ui::hit_test(layout, x, y);
+        let hover = if self.customize_open {
+            ui::customize_hit(layout, x, y).unwrap_or(Hit::None)
+        } else {
+            ui::hit_test(layout, x, y)
+        };
         if hover != self.hover {
             self.hover = hover;
             self.request_redraw();
@@ -1590,6 +1728,11 @@ impl App {
             | Hit::WinMin
             | Hit::WinMax
             | Hit::WinClose
+            | Hit::Customize
+            | Hit::CustomizeClose
+            | Hit::CustomizeTheme(_)
+            | Hit::CustomizeGlass(_)
+            | Hit::CustomizeIcon(_)
             | Hit::ExitRestart => CursorIcon::Pointer,
             Hit::Grid => CursorIcon::Text,
             _ => CursorIcon::Default,
@@ -1802,8 +1945,18 @@ fn apply_app_id(attributes: WindowAttributes, _app_id: &str) -> WindowAttributes
     attributes
 }
 
+/// Window icon for the selected app icon; `Classic` draws the Arch-blue glyph.
+fn make_icon(icon: AppIcon) -> Option<Icon> {
+    if icon.atlas_index().is_some() {
+        let size = 128u32;
+        let rgba = theme::decode_icon_rgba(icon, size).ok()?;
+        return Icon::from_rgba(rgba, size, size).ok();
+    }
+    make_classic_icon()
+}
+
 /// Draw a small Arch-blue rounded-square terminal icon in memory.
-fn make_icon() -> Option<Icon> {
+fn make_classic_icon() -> Option<Icon> {
     const N: usize = 64;
     let mut rgba = vec![0u8; N * N * 4];
     let seg = |px: f32, py: f32, x0: f32, y0: f32, x1: f32, y1: f32, w: f32| -> bool {

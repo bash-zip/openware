@@ -37,8 +37,16 @@ Part of [OpenWare](https://github.com/bash-zip/openware). MIT licensed.
 - **Window:** custom undecorated title bar with the Infinitty wordmark, drag to
   move, double-click to maximise, edge dragging to resize, minimise / maximise /
   close buttons, HiDPI scaling, font zoom and fullscreen.
-- **Finished sessions:** when a shell exits, its exit status is shown in a card
-  with a **Restart** button; pressing `Enter` restarts the tab as well.
+- **Customization:** six colour themes (Arch, Catppuccin, Nord, Gruvbox,
+  Solarized, Dracula), four glass effects (frosted, clear, smoked, solid) and
+  eleven app icons (the classic `>_` mark plus ten bundled icons) that also
+  become the window icon. Pick them live from the customization panel
+  (`Ctrl+,` or click the wordmark), or start with `--theme`, `--glass` and
+  `--icon`.
+- **Finished sessions:** when a shell exits (for example after typing `exit`),
+  its tab closes; when it was the last tab the window closes too. Pass
+  `--hold` to keep the tab open with an exit card and a **Restart** button;
+  pressing `Enter` restarts the tab as well.
 - **Terminal integration:** a standard desktop entry with the
   `TerminalEmulator` category and `xdg-terminal-exec` argument keys, plus a
   Linux terminal command line (`-e` / `--`, `--title`, `--working-directory`,
@@ -72,7 +80,8 @@ cargo test --locked
 ```
 
 Tests cover the terminal screen model and parser, UI layout/selection/hit
-testing, CLI parsing, and real PTY shell and command sessions (58 tests).
+testing, themes/glass/icons, CLI parsing, and real PTY shell and command
+sessions (63 tests).
 
 ## Usage
 
@@ -92,6 +101,13 @@ Infinitty [OPTIONS] -- COMMAND [ARG...]
   -e COMMAND [ARG...]             Run COMMAND instead of the shell (must be last)
   -- COMMAND [ARG...]             Same as -e (xterm-style)
       --font-size <PX>            Initial font size in logical pixels (default: 15)
+      --theme <NAME>              Colour theme: arch, catppuccin, nord, gruvbox,
+                                  solarized, dracula (default: arch)
+      --glass <MODE>              Glass effect: frosted, clear, smoked, solid
+                                  (default: frosted)
+      --icon <NAME>               Window icon: classic, night-sky, pen-paper,
+                                  sakura, cyan, yellow, violet, crimson,
+                                  amethyst, emerald, orchid (default: classic)
       --screenshot <PATH>         Render the demo scene to a PNG and exit
       --size <WxH>                Screenshot size in pixels (default: 1920x1200)
       --scale <FACTOR>            Screenshot scale factor (default: 1.5)
@@ -114,6 +130,23 @@ interactive app, writes a PNG (default demo font size 11 logical px, matching
 the reference's ~22 px row pitch at scale 1.5) and exits without opening a
 window.
 
+### Customization
+
+Click the wordmark (or the icon at the left of the tab strip) or press
+`Ctrl+,` to open the customization panel. Choose a **Theme**, a **Glass**
+effect and an **Icon**; changes apply immediately to every tab. Theme and
+icon also drive the 16-colour palette reported to programs (OSC 4/10-12) and
+the window icon. `Esc`, the panel's close button or a click outside closes the
+panel. The same choices are available at launch via `--theme`, `--glass` and
+`--icon` (case-insensitive slugs or display names).
+
+The window is created as a transparent surface, so **Frosted**, **Clear** and
+**Smoked** let the desktop show through, and the frost effect requests
+compositor blur on KWin Wayland (`with_blur`). On X11, or on compositors
+without a blur protocol, the translucent palette still applies but there is no
+background blur; **Solid** is always fully opaque. If the GPU surface does not
+offer a premultiplied alpha mode the app falls back to the solid backdrop.
+
 ### Keyboard shortcuts
 
 | Shortcut | Action |
@@ -129,6 +162,7 @@ window.
 | `Shift+PageUp` / `Shift+PageDown` | Scroll back / forward |
 | `Ctrl+Shift+Home` / `Ctrl+Shift+End` | Jump to top / bottom |
 | `Ctrl+Plus` / `Ctrl+Minus` / `Ctrl+0` | Zoom font in / out / reset |
+| `Ctrl+,` | Open / close customization panel |
 | `F11` | Toggle fullscreen |
 
 Hold `Shift` while clicking or dragging in the grid to override a program's
