@@ -38,7 +38,7 @@
                 {
                     "type": "git",
                     "url": "https://github.com/bash-zip/openware.git",
-                    "tag": "v1.2.2",
+                    "tag": "v1.3.0",
                     "dest": "openware"
                 },
                 "cargo-sources.json"
